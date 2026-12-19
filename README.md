@@ -13,9 +13,9 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-Download [v2.7 with Guard V2 fighters](simulation/fight-simulator-v2.7.html) and open the HTML file in a desktop browser with WebGL enabled. The fighter model and Three.js are bundled for offline use. Select **Start AI vs AI** to watch autonomous sparring. Drag to orbit and scroll to zoom. The manual technique and knockdown controls are for testing.
+[Play v3.1 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.1.html) or download [the standalone HTML](simulation/fight-simulator-v3.1.html) for a desktop browser with WebGL enabled. Choose Compact pressure or Explosive entries for each corner before starting. Changing either profile resets the session. The fighter model and Three.js are bundled for offline use. Select **Start AI vs AI** to watch autonomous sparring. Drag to orbit and scroll to zoom. The manual technique and knockdown controls are for testing.
 
-The simulator runs separately from management careers. [v2.6 with the original procedural fighters](simulation/fight-simulator-v2.6.html) remains available and needs internet access for Three.js.
+The simulator runs separately from management careers. [v2.7 with Guard V2 fighters](simulation/fight-simulator-v2.7.html) remains available for comparison. [v2.6 with the original procedural fighters](simulation/fight-simulator-v2.6.html) remains available and needs internet access for Three.js.
 
 ## Game saves vs GitHub
 
