@@ -13,9 +13,11 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-[Play v3.10 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.10.html) or download [the offline HTML](simulation/fight-simulator-v3.10.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+[Play v3.11 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.11.html) or download [the offline HTML](simulation/fight-simulator-v3.11.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
 
-To review the new kick motion, choose **Tests**, select a low, body, head or front kick, then use **Fit range**, **Repeat drill** and 0.25× speed. [Compare with v3.9](simulation/fight-simulator-v3.9.html).
+Choose **Tests → Watch guards only** to see the lead hand measure distance and the rear hand protect the jaw. Adjust the gap from 0.91 to 2.40 m or switch styles under Fighters. [Compare with v3.10](simulation/fight-simulator-v3.10.html).
+
+To review kick motion, choose **Tests**, select a low, body, head or front kick, then use **Fit range**, **Repeat drill** and 0.25× speed. [Compare with v3.9](simulation/fight-simulator-v3.9.html).
 
 Enable **Developer analysis** and select **Top down** for foot contacts, estimated balance and technique ranges. Pause and use **+1 frame** or the period key to advance 1/60 second. Use the scrollable sidebar or choose **Tests** to run a fixed-distance drill. Choose either attacker, one of 14 strikes or 10 combinations, a defensive reaction and an optional scripted return. **Fit range** estimates a starting distance. Select slow motion, repeat or pause on contact to review the exchange. Range bands and weight distribution are model estimates.
 
