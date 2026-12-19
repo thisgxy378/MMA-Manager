@@ -13,11 +13,13 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-[Play v3.6 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.6.html) or download [the offline HTML](simulation/fight-simulator-v3.6.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+[Play v3.7 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.7.html) or download [the offline HTML](simulation/fight-simulator-v3.7.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
 
 Enable **Developer analysis** and select **Top down** for foot contacts, estimated balance and technique ranges. Pause and use **+1 frame** or the period key to advance 1/60 second. **Run range test** replaces sparring with a single technique against a stationary opponent. Range bands and weight distribution are model estimates.
 
-[Movement prototype v3.1](simulation/fight-simulator-v3.1.html) remains available for comparison.
+Fighters can break off entries, counter an approach, hold pressure or angle away after a combination. Confidence and risk tolerance affect these decisions. **Developer analysis** shows time spent in six distance bands during standing sparring, excluding drills and knockdowns. Reset to clear the sample.
+
+[Movement lab v3.6](simulation/fight-simulator-v3.6.html) remains available. [Movement prototype v3.1](simulation/fight-simulator-v3.1.html) remains available for comparison.
 
 The simulator runs separately from management careers. [v2.7 with Guard V2 fighters](simulation/fight-simulator-v2.7.html) remains available for comparison. [v2.6 with the original procedural fighters](simulation/fight-simulator-v2.6.html) remains available and needs internet access for Three.js.
 
