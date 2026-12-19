@@ -13,7 +13,9 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-[Play v3.12 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.12.html) or download [the offline HTML](simulation/fight-simulator-v3.12.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+[Play v3.13 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.13.html) or download [the offline HTML](simulation/fight-simulator-v3.13.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+
+For defensive reactions choose **Tests**, select a jab and parry, use **Fit range** and compare 80 ms with 160 ms reaction delays. Developer analysis shows timing, recovery and parries. [Compare with v3.12](simulation/fight-simulator-v3.12.html).
 
 For boxing, choose **Tests → Jab → cross → lead hook** in the sequence list. Use **Fit range**, set 0.5× speed and select **Run test**. Developer analysis shows the punch phase and extension. [Compare with v3.11](simulation/fight-simulator-v3.11.html).
 
