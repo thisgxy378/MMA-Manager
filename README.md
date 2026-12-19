@@ -13,11 +13,13 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-[Play v3.8 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.8.html) or download [the offline HTML](simulation/fight-simulator-v3.8.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+[Play v3.9 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.9.html) or download [the offline HTML](simulation/fight-simulator-v3.9.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
 
-Enable **Developer analysis** and select **Top down** for foot contacts, estimated balance and technique ranges. Pause and use **+1 frame** or the period key to advance 1/60 second. **Run range test** replaces sparring with a single technique against a stationary opponent. Range bands and weight distribution are model estimates.
+Enable **Developer analysis** and select **Top down** for foot contacts, estimated balance and technique ranges. Pause and use **+1 frame** or the period key to advance 1/60 second. Use the scrollable sidebar or choose **Tests** to run a fixed-distance drill. Choose either attacker, one of 14 strikes or 10 combinations, a defensive reaction and an optional scripted return. **Fit range** estimates a starting distance. Select slow motion, repeat or pause on contact to review the exchange. Range bands and weight distribution are model estimates.
 
-Choose Volume boxer, Explosive kickboxer or Precision counter-striker in either corner. Fighters reassess guard, range and balance after each attempt. Developer analysis shows the latest sequence, longest combination and counter attempts. Try Body jab and Body cross in the range test.
+Choose Volume boxer, Explosive kickboxer or Precision counter-striker in either corner. Fighters reassess guard, range and balance after each attempt. Developer analysis shows the latest sequence, longest combination and counter attempts. 
+
+[Striking intelligence v3.8](simulation/fight-simulator-v3.8.html) remains available for comparison.
 
 [Distance and fight IQ v3.7](simulation/fight-simulator-v3.7.html) remains available for comparison.
 
