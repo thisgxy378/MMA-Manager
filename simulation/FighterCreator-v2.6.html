@@ -1,0 +1,186 @@
+<!doctype html><meta charset=utf-8><title>MMA Manager • Fighter Creator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101214;color:#f5f5f4;font:15px Arial}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{height:72px;border-bottom:1px solid #333;padding:0 3%}b,h1{font:bold italic 24px Arial;letter-spacing:-1px}em{color:#cefa51}small,label,footer{font:bold 11px monospace;letter-spacing:1.5px;text-transform:uppercase;color:#adb2b6}main{display:grid;grid-template-columns:1fr 382px;height:calc(100vh - 72px);min-height:625px}section{position:relative;background:radial-gradient(ellipse at 50% 41%,#505962,#252a30 55%,#131619);overflow:hidden}canvas{display:block;touch-action:none}nav,footer{position:absolute;left:5%;right:5%;bottom:5%;text-align:center}footer{top:5%;bottom:auto}aside{padding:26px;background:#191b1e;overflow:auto}h1{font-size:32px;margin:0 0 22px}button{cursor:pointer;color:inherit;background:#292c31;border:1px solid #41454a;border-radius:7px;padding:11px 14px;font-weight:bold}button:hover{border-color:white}.active,#save{background:#cefa51;color:#111;border-color:#cefa51}label{display:flex;justify-content:space-between;margin:21px 0 10px}label span{color:white;letter-spacing:0}aside .row #reset{flex:none;width:75px}aside button{flex:1;padding:11px 5px;font-size:12px}.dots{justify-content:flex-start;gap:14px}.dots button{border-radius:50%;height:33px;flex:none;width:33px}.dots .active{outline:2px solid #cefa51;outline-offset:3px}hr{border:0;border-top:1px solid #35383b;margin:24px 0 15px}p{font-size:12px;color:#aaa}nav button{padding:10px 12px;margin:2px;background:#17191deb}#msg{color:#cefa51}@media(max-width:760px){main{display:block}section{height:60vh}header b{font-size:18px}}
+nav{bottom:2%} nav button{font-size:12px} #picker{background:#101215;padding:14px;border-radius:10px;border:1px solid #383d41;margin-bottom:18px}#picker small{color:#cefa51}#picker .row{margin-top:9px}#picker button{flex:none;width:34px;font-size:16px}select{flex:1;min-width:0;width:100%;background:#262a2d;color:white;border:1px solid #444;border-radius:5px;font:bold 15px Arial;padding:10px 4px}#bio{color:#e2e5ea;font-size:13px;margin:12px 0 5px}#picker p{margin:0;line-height:1.45}#picker #count{color:#a4adb5}h1{margin:0;font-size:25px}label{margin:15px 0 8px}aside{padding:18px}footer{top:3%;pointer-events:none}#who{color:#cefa51}@media(max-width:760px){section{position:sticky;top:0;z-index:1;height:47vh;background-color:#131619}footer span:last-child{display:none}} #stats{display:flex;gap:12px;color:#cefa51;font:bold 14px monospace;margin:9px 0}#compare{flex:1!important;width:auto!important;font-size:13px!important}#other{width:60%;flex:1.65}#ruler,#names{position:absolute;inset:0;pointer-events:none}#ruler div{position:absolute;width:100%;border-top:1px solid #ffffff24;font:10px monospace;color:#bbc5cc;padding-left:4px}#names{display:flex;top:4%;bottom:auto;justify-content:center}#names div{width:46%;text-align:center;font:bold 15px Arial;color:#fff;text-shadow:0 1px 4px #000}#names span{display:block;color:#cefa51;margin-top:6px;font:12px monospace}#view.pair footer{display:none}#view.pair canvas{cursor:default}#view.pair{background:radial-gradient(ellipse at center,#444e57,#14181e)}@media(max-width:760px){#names div{font-size:12px}#names span{font-size:10px}nav button{padding:8px}#ruler div{font-size:8px}} details{margin:15px 0;border-block:1px solid #383c40;padding:13px 0}summary{cursor:pointer;color:#cefa51;font-weight:bold}#traits label{display:grid;grid-template-columns:105px 1fr 32px;align-items:center;margin:11px 0;font-size:11px;letter-spacing:0;text-transform:none}#traits input{width:100%;accent-color:#cefa51}output{text-align:right;color:white}#donor{width:55%}#transfer{flex:none;padding:10px}nav button{padding:9px 8px}@media(max-width:550px){nav{left:0;right:0}nav button{font-size:10px;padding:7px 5px}} #fields>div:first-child .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#fields>div:first-child button{min-height:35px}nav button{padding:8px 6px}nav{left:0;right:0} #fields>div:nth-child(4) .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#fields .dots{flex-wrap:wrap;gap:6px}#traits label{grid-template-columns:126px minmax(60px,1fr) 32px}#traits input{min-width:0;width:100%}#traits small{display:block;color:#cefa51;margin:20px 0 6px}#bare.active{background:#cefa51;color:#111}#barber{background:#191d20;border:1px solid #41494d;border-radius:8px;padding:14px;margin:10px 0}#barber summary{cursor:pointer;color:#cefa51;font-weight:bold}#barber label{display:grid;grid-template-columns:118px minmax(0,1fr) 40px;align-items:center;gap:6px;font-size:10px;letter-spacing:.4px;margin:12px 0}#barber input{min-width:0;width:100%;accent-color:#cefa51}#barber label select{grid-column:2/4;font-size:12px}#barber output{text-align:right}#barber p{font-size:13px;color:#adb2b6}#barber small{display:block;margin-top:20px;color:#cefa51}#barber button{padding:9px}#barber #copyBeard{flex:none}#linkBox{padding:14px;border:1px solid #485334;background:#1d231a;border-radius:10px;margin-bottom:14px}#linkBox a,#syncNote{color:#cefa51}#linkBox input{min-width:0;width:100%;padding:8px;background:#101215;border:1px solid #58634a;border-radius:6px;color:white}#linkBox button{flex:none}#linkBox label{display:grid;grid-template-columns:1fr 95px;align-items:center}#linkBox details{margin-top:10px}#linkBox summary{cursor:pointer}#linkBox p{font-size:12px;line-height:1.4}
+</style>
+<header><b><em>///</em> MMA MANAGER</b><small>Fighter creator &nbsp; / &nbsp; 2.6</small></header>
+<main><section id=view><div id=ruler></div><div id=names></div><footer><span id=who>Male base</span><span>Drag to rotate · Scroll to zoom</span></footer><nav></nav></section>
+<aside><div id=picker><div class=row><small>Model library</small><small id=count></small></div><div class=row><button id=prev aria-label="Previous fighter">‹</button><select id=roster aria-label="Select fighter"></select><button id=next aria-label="Next fighter">›</button></div><div id=bio></div><div id=stats></div><p id=buildName></p><div class=row><button id=compare>Compare</button><select id=other aria-label="Comparison fighter"></select></div><p style="margin-top:9px">UFC profile measurements · Estimated build, hand length and appearance</p></div><div id=linkBox><div class=row><strong>Shared models</strong><a href="fight-simulator-v3.14.2.html" target="_blank" rel="noopener">Simulator ↗</a></div>
+<p id=syncNote aria-live=polite></p>
+<div class=row><input id=newName type=text maxlength=42 placeholder="New fighter name" aria-label="New fighter name"><button id=duplicate>Save as new</button></div>
+<details><summary>Height, reach and build</summary>
+<label>Height (cm)<input type=number id=tall min=165 max=201 step=0.1></label>
+<label>Reach (cm)<input type=number id=spanCm min=150 max=225 step=0.1></label>
+<label>Build (%)<input type=number id=bulkPct min=85 max=115 step=1></label>
+</details><p>Edits save automatically in this browser. Save a copy first to keep a separate version. Export JSON to transfer devices.</p></div>
+<div class=row><h1>Appearance</h1><button id=reset>Reset</button></div><button id=bare style="width:100%;margin:10px 0">Inspect without hair or beard</button><details id=barber><summary>Facial hair studio</summary><p>Choose a style below or copy a fighter’s settings. Lengths are approximate.</p><div class=row><select id=fromBeard aria-label="Source fighter"></select><button id=copyBeard>Copy</button></div><div id=beardFields></div><button id=resetBeard>Reset style</button></details><details id=editor><summary>Eyes, brows &amp; facial structure</summary><p>Choose a donor and region, then apply a blend. Skin includes colour, warmth and surface detail. RGB sliders adjust the base texture, with 0 at full strength.</p><div class=row><select id=donor aria-label="Source fighter"></select><select id=group aria-label="Feature group"><option>All</option><option>Skull</option><option>Brows</option><option>Ears</option><option>Skin</option><option>Jaw</option><option>Midface</option><option>Eyes</option><option>Nose</option><option>Mouth</option></select><button id=transfer>Apply</button></div><label>Blend <input id=mix type=range min=0 max=100 value=100><output id=amount>100%</output></label><button id=fitSwitch style="width:100%;margin:8px 0">Toggle portrait fit</button><button id=jawReset style="width:100%">Restore jaw &amp; chin</button><div id=traits></div><button id=faceReset>Restore face</button></details><div id=fields></div><hr><div class=row><button id=load>Import JSON</button><button id=save>Export JSON ↓</button></div><input hidden type=file id=file accept=".json"><p id=msg>Loading fighter…</p><p>MakeHuman base · Aksel skin by Mindfront (CC0) · Three.js</p></aside></main>
+<script>window.onerror=(_,s,l,c,e)=>msg.textContent=String(e||_);window.onunhandledrejection=e=>msg.textContent=String(e.reason)</script>
+<script src="fighter-models-v1.js"></script>
+<script type=module>
+const {THREE:T,OrbitControls,GLTFLoader}=Engine, $=s=>document.querySelector(s),v=$('#view'),s=new T.Scene(),c=new T.PerspectiveCamera(30,1,.01,30),r=new T.WebGLRenderer({alpha:true,antialias:true});
+v.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,2));
+const orbit=new OrbitControls(c,r.domElement);orbit.enablePan=false;orbit.minDistance=.23;orbit.maxDistance=9;orbit.minPolarAngle=.12;orbit.maxPolarAngle=2;
+const g=await new GLTFLoader().parseAsync(Uint8Array.from(atob(fighterMesh),x=>x.charCodeAt(0)).buffer,'')
+s.add(new T.HemisphereLight(0xfffaff,0xaebcd1,1.45))
+function light(color,p,x,y,z){let l=new T.DirectionalLight(color,p);l.position.set(x,y,z);s.add(l)}
+light(0xffead5,1.68,1.2,3,5);light(0xc0dcff,3,-2,2,-2);light(0xffffff,1.05,-2,1,3)
+const kit=fighterKit(g);
+const {makeRig,metrics,neutral,fighters,defaults,options,sets,gKeys,gChoices,gMax,groups,traits,cm}=kit
+const left=makeRig(),right=makeRig()
+right.root.visible=false;s.add(left.root,right.root)
+let active='10006',activeName='',current=neutral,state=neutral.look.slice(),values=defaults(neutral),groomData=sets.Stubble.slice(),bare=false;
+const previewLook=l=>bare?['Shaved',l[1],l[2],'None',l[4],l[5],l[6]]:l;
+const select=$('#roster'),syncNote=$('#syncNote');
+function roster(){
+ select.replaceChildren(...kit.list().map(([id,p])=>new Option(p.name,id)));
+ select.value=active;
+}
+function showProfile(id){
+ const p=kit.get(id);if(!p)return;
+ active=id;activeName=p.name;other=null;
+ pick(p.f,p.look,p.face,p.groom);
+ syncNote.textContent=p.rev?'Saved in this browser':'Editing original preset';
+}
+function persist(){
+ try{
+  kit.save(active,profile());
+  syncNote.textContent='Saved · Linked to simulator';
+ }catch{syncNote.textContent='Storage unavailable or invalid edit. Export JSON to keep your work.'}
+}
+function copyProfile(name,data){
+ const id='custom-'+crypto.randomUUID();
+ try{
+  kit.save(id,{...data,name});roster();showProfile(id);
+  syncNote.textContent='Added to simulator · '+activeName;
+ }catch{syncNote.textContent='Could not save a copy. Check profile and browser storage.'}
+}
+let pose,mode='Body',other=null
+const fixed=new T.OrthographicCamera(-2,2,2,-2,.01,20)
+function draw(){r.render(s,right.root.visible?fixed:c)}
+orbit.addEventListener('change',draw)
+function camera(m){
+ mode=m
+ const close=m==='Faces',pair=m==='Compare'||close
+ left.root.position.y=left.root.userData.baseY
+ orbit.enabled=!pair;right.root.visible=pair;left.root.position.x=0
+ v.classList.toggle('pair',pair)
+ $('#compare').textContent=pair?'Exit compare':'Compare'
+ $('#names').replaceChildren();$('#ruler').replaceChildren()
+ if(pair){
+ let second=fighters.find(f=>String(f.id)===$('#other').value)||fighters[11]
+ if(second.id===current.id){second=fighters.find(f=>f.id!==current.id);$('#other').value=String(second.id)}
+ if(other!==second){const compare=kit.get(String(second.id));right.fit(compare.f,compare.face);right.paint(previewLook(compare.look),compare.groom);other=second}
+ right.root.position.y=right.root.userData.baseY
+ if(close)for(const rig of [left,right])rig.root.position.y=1-1.598*rig.root.scale.y
+ const extent=close?Math.max(.454,.553/c.aspect):Math.max(2.85,3.35/c.aspect),w=extent*c.aspect
+ left.root.position.x=-w*.23;right.root.position.x=w*.23
+ Object.assign(fixed,{left:-w/2,right:w/2,top:extent/2,bottom:-extent/2})
+ fixed.position.set(0,1,5);fixed.updateProjectionMatrix()
+ if(!close)for(let n=0;n<=200;n+=25){
+ const line=document.createElement('div');line.style.top=(50+(1-n/100)*100/extent)+'%';line.textContent=n+(n===200?' cm':'');$('#ruler').append(line)}
+ for(let f of [current,second]){
+ const title=document.createElement('div'),sub=document.createElement('span'),x=metrics(f===current?current:kit.get(String(f.id)).f)
+ title.textContent=f===current?activeName:f.name;sub.textContent=close?'':f.id?cm(x.height)+' cm · '+cm(x.reach)+' cm reach':'Base';title.append(sub);$('#names').append(title)}
+ }else{
+ const [y,z,d]={Hair:[1.679,.05,.578],Jaw:[1.553,.105,.49],Face:[1.582,.06,.827],Eyes:[1.615,.145,.31],Torso:[1.39,0,1.94],Body:[.82,0,4.55]}[m]
+ const centre=m==='Body'?1:pose.floor+y*pose.scale
+ orbit.target.set(0,centre,z*pose.scale);c.position.set(0,centre,z*pose.scale+d*(m==='Body'?1.13:pose.scale)*Math.max(1,.73/c.aspect));orbit.update()
+ }
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===m));draw()
+}
+for(let m of ['Hair','Eyes','Face','Jaw','Torso','Body','Compare','Faces']){let b=document.createElement('button');b.textContent=m;b.onclick=()=>camera(m);$('nav').append(b)}
+function resize(){r.setSize(v.clientWidth,v.clientHeight);c.aspect=v.clientWidth/v.clientHeight;c.updateProjectionMatrix();camera(mode)}
+new ResizeObserver(resize).observe(v)
+function update(){
+ left.paint(previewLook(state),groomData)
+document.querySelectorAll('label span').forEach((el,i)=>{el.textContent=state[i];for(let b of el.parentNode.nextSibling.children)b.classList.toggle('active',b.title===state[i])})
+draw()}
+function pick(f,look=f.look,face=defaults(f),custom=null){
+ groomData=(custom||sets[look[3]]).slice();syncGroom();current=f;state=look.slice();values=face.slice();sync();select.value=active
+ $('#who').textContent=activeName
+ $('#count').textContent=f.id?String(fighters.indexOf(f)+1).padStart(2,'0')+' / '+fighters.length:'Custom'
+ $('#bio').textContent=f.id?[f.promotion,f.division,f.nationality].join(' · '):'Original creator defaults'
+ pose=left.fit(f,values);const m=metrics(f)
+ $('#stats').textContent=f.id?cm(m.height)+' cm tall  /  '+cm(m.reach)+' cm reach':''
+ $('#buildName').textContent=m.label
+ $('#tall').value=cm(m.height);$('#spanCm').value=cm(m.reach);$('#bulkPct').value=f.buildSpec?.bulk??100
+ update();resize();$('#msg').textContent='Editing the selected model.'
+}
+const beardInputs=gKeys.map((name,i)=>{
+ if([0,4,11].includes(i)){const heading=document.createElement('small');heading.textContent=i===0?'Overall':i===4?'Regional coverage':'Finish';$('#beardFields').append(heading)}
+ const label=document.createElement('label'),input=document.createElement(i<12?'input':'select'),out=document.createElement('output')
+ if(i<12){input.type='range';input.min=0;input.max=gMax(i);input.step=i===0||i===11?.1:1}
+ else gChoices[i-12].forEach((name,k)=>input.add(new Option(name,k)))
+ input.oninput=()=>{if(state[3]==='None'){state[3]='Stubble';groomData=sets.Stubble.slice()}groomData[i]=+input.value;syncGroom();showGroom()}
+ label.append(name,input);if(i<12)label.append(out);$('#beardFields').append(label);return {input,out}
+})
+function syncGroom(){beardInputs.forEach(({input,out},i)=>{input.value=groomData[i];out.textContent=groomData[i]+(i===0||i===11?'':'%')})}
+function showGroom(){if(bare)$('#bare').onclick();update();if(mode!=='Jaw')camera('Jaw')}
+for(let f of fighters)$('#fromBeard').add(new Option(f.name,f.id))
+$('#copyBeard').onclick=()=>{let f=fighters.find(q=>String(q.id)===$('#fromBeard').value);if(f){state[3]=f.look[3];state[4]=f.look[4];groomData=sets[state[3]].slice();syncGroom();showGroom()}}
+$('#resetBeard').onclick=()=>{groomData=sets[state[3]].slice();syncGroom();showGroom()}
+$('#barber').ontoggle=()=>{if($('#barber').open)camera('Jaw')}
+
+let lists=[]
+Object.entries(options).forEach(([key,opt],i)=>{let dots=!Array.isArray(opt),names=dots?Object.keys(opt):opt;lists.push(names);let box=document.createElement('div');box.innerHTML='<label>'+key+'<span></span></label><div class="row '+(dots?'dots':'')+'"></div>';$('#fields').append(box);for(let n of names){let b=document.createElement('button');b.title=n;b.setAttribute('aria-label',key+' '+n);if(dots)b.style.background=opt[n];else b.textContent=n;b.onclick=()=>{state[i]=n;if(i===3){groomData=sets[n].slice();syncGroom();if(bare)$('#bare').onclick();camera('Jaw')}if((i===6||i===2)&&mode!=='Eyes')camera('Eyes');if(i===0&&!['Hair','Face','Faces'].includes(mode))camera('Hair');update();$('#msg').textContent='Preview updated'};box.lastChild.append(b)}})
+function step(d){const n=select.options.length;showProfile(select.options[(select.selectedIndex+d+n)%n].value)}
+select.onchange=()=>showProfile(select.value)
+$('#prev').onclick=()=>step(-1)
+$('#next').onclick=()=>step(1)
+$('#reset').onclick=()=>{
+ const f=fighters.find(f=>f.id===current.id)||neutral;
+ pick(f);camera('Face');persist()
+}
+$('#duplicate').onclick=()=>{
+ const name=$('#newName').value.trim();
+ if(!name||kit.list().some(([,p])=>p.name.toLowerCase()===name.toLowerCase())){
+  syncNote.textContent='Enter a unique name for this copy';return
+ }
+ copyProfile(name,profile());$('#newName').value=''
+}
+for(const key of ['tall','spanCm','bulkPct'])$('#'+key).onchange=e=>{
+ const o=e.target;
+ o.value=Math.max(+o.min,Math.min(+o.max,Number(o.value)||+o.min));
+ const f={...current,buildSpec:{height:+$('#tall').value,reach:+$('#spanCm').value,bulk:+$('#bulkPct').value}};
+ pick(f,state,values,groomData);persist();
+}
+for(const key of ['beardFields','traits'])$('#'+key).addEventListener('input',persist)
+for(const key of ['fields','copyBeard','resetBeard','faceReset','jawReset','fitSwitch','transfer'])$('#'+key).addEventListener('click',e=>{if(e.target.closest('button'))persist()})
+kit.watch(()=>{
+ const latest=kit.get(active);roster();
+ if(latest?.rev&&latest.rev!==JSON.stringify(profile()))showProfile(active)
+})
+function profile(){return {groom:groomData.slice(),facialStructure:Object.fromEntries(traits.map((n,i)=>[n,values[i]])),fighterId:current.id,name:activeName,buildSpec:current.buildSpec,...Object.fromEntries(Object.keys(options).map((k,i)=>[k,state[i]]))}}
+function restore(p){kit.read(p);copyProfile(String(p.name||'Imported').slice(0,32)+' · import',p)}
+$('#save').onclick=()=>{let a=document.createElement('a');a.download=activeName.replaceAll(' ','-')+'.json';a.href='data:application/json,'+encodeURIComponent(JSON.stringify(profile(),null,2));a.click();$('#msg').textContent='Profile download requested.'}
+$('#load').onclick=()=>$('#file').click()
+$('#file').onchange=async e=>{try{restore(JSON.parse(await e.target.files[0].text()));$('#msg').textContent='Profile loaded'}catch{$('#msg').textContent='Choose a valid Fighter Creator profile'}e.target.value=''}
+for(const f of fighters)$('#other').add(new Option(f.name,String(f.id)))
+$('#other').value='10021'
+$('#other').onchange=()=>camera(mode==='Faces'?'Faces':'Compare')
+$('#compare').onclick=()=>camera(mode==='Faces'?'Face':mode==='Compare'?'Body':'Compare')
+$('#bare').onclick=()=>{bare=!bare;other=null;$('#bare').classList.toggle('active',bare);$('#bare').textContent=bare?'Restore hair and beard':'Inspect without hair or beard';update();camera(['Faces','Jaw'].includes(mode)?mode:'Face')}
+$('#mix').oninput=()=>$('#amount').textContent=$('#mix').value+'%'
+$('#fitSwitch').onclick=()=>{const active=values.slice(59).some(x=>x!==0);values.splice(59,7,...(active?Array(7).fill(0):defaults(current).slice(59)));refresh()}
+const sectionNodes={}
+$('#jawReset').onclick=()=>{values=values.map((v,i)=>groups[i]==='Jaw'?defaults(current)[i]:v);refresh()}
+const controls=traits.map((name,i)=>{
+ const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output')
+ input.type='range';input.min=i>=59?-100:i>=55?0:i>=46&&i<=48?-92:-100;input.max=i>=46&&i<=48?0:100;input.step=1
+ label.append(name,input,out);if(!sectionNodes[groups[i]]){const block=document.createElement('div'),title=document.createElement('small');title.textContent=groups[i];block.append(title);$('#traits').append(block);sectionNodes[groups[i]]=block}
+ if(i!==58)sectionNodes[groups[i]].append(label)
+ input.oninput=()=>{values[i]=+input.value;refresh()}
+ return {input,out}
+})
+for(const key of ['Brows','Eyes'])$('#traits').prepend?.(sectionNodes[key])
+function sync(){controls.forEach(({input,out},i)=>{input.value=values[i];out.textContent=values[i]})}
+function refresh(){sync();left.sculpt(values);draw();$('#msg').textContent='Face updated · Auto-save enabled.'}
+for(const f of fighters)$('#donor').add(new Option(f.name,String(f.id)))
+$('#transfer').onclick=()=>{
+ const donor=faces[$('#donor').value],group=$('#group').value
+ values=values.map((x,i)=>group==='All'||groups[i]===group?Math.round(x+(donor[i]-x)*Number($('#mix').value)/100):x);refresh()
+}
+$('#editor').ontoggle=()=>{if($('#editor').open&&!['Faces','Face','Eyes','Jaw'].includes(mode))camera('Face')}
+$('#faceReset').onclick=()=>{values=defaults(current);refresh()}
+roster();showProfile("10006");camera('Eyes');$('#group').value='Eyes'
+</script>

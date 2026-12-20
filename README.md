@@ -13,9 +13,11 @@ A work-in-progress MMA promotion management game.
 
 ## 3D Simulator
 
-[Play v3.14.1 in your browser](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.14.1.html) or download [the offline HTML](simulation/fight-simulator-v3.14.1.html) for a desktop browser with WebGL. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, height, stance, preferred range and attributes before starting. Edits reset the session.
+[Play v3.14.2](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.14.2.html) · [Fighter Creator v2.6](https://thisgxy378.github.io/MMA-Manager/simulation/FighterCreator-v2.6.html) · [Previous v3.14.1](simulation/fight-simulator-v3.14.1.html)
 
-Under **Fighters**, choose either original model, select any of the 12 Fighter Creator v2.5 presets or the male base, or use **Load JSON** for a saved profile. Model selection sets height and proportions. Style and attributes stay independent. [Previous v3.14](simulation/fight-simulator-v3.14.html).
+Under **Fighters**, select a linked model and use **Edit models** to open the Creator in the same browser profile. Creator edits save automatically in local browser storage. Use **Save as new** before editing to keep a separate copy. Linked corners update between strikes without resetting live statistics. **Refresh models** reloads linked selections. Batch updates wait until the run finishes. Original models and JSON imports in the simulator are independent snapshots. Use JSON export for backup or transfer across devices.
+
+Both pages use the same fighter-models-v1.js runtime. Serve the three files together over HTTP or HTTPS. Start AI vs AI for autonomous stand-up sparring. Choose each corner’s style, stance, preferred range and attributes separately. Changing the selected fighter resets sparring.
 
 Open **Stats** for live sparring or drill results. Under **Automated sparring**, select 5–500 runs and a time limit, then choose **Run batch**. This resets live sparring. Stop early to retain completed runs. Export both corners as CSV before starting another batch. Rates use resolved strikes. Asterisks mark estimated outcomes. [UFC distance benchmarks](https://fightshow.pro/analysis/strike-map?position=distance) include a comparison adjusted for target selection. [Previous v3.13](simulation/fight-simulator-v3.13.html).
 
