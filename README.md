@@ -11,6 +11,16 @@ A work-in-progress MMA promotion management game.
 
 **Play the management alpha:** Open `management/index.html` in your browser.
 
+## Gym network and training
+
+The management alpha includes a **Gyms** navigation item and a **Training** tab on signed fighter profiles. Gym quality has 19 half-star ratings grouped into martial arts (55%), coaching and preparation (30%), and facilities and support (15%), with equal weights within each group. Reputation remains separate. Existing gym affiliations and loyalty persist when an older career loads.
+
+Fighters independently choose up to two nearby secondary gyms within 150 km of their primary gym. Temporary camps require travel and time away; each simulated date can record at most one training session. The weekly development calculation uses actual attended sessions, rather than the best attributes from every affiliated gym.
+
+Primary transfers require sustained career pressure, meaningful reasons and normally at least 12 months at a gym; exceptional closures can override the cooldown. Settling-in periods are 4–12 weeks. Private satisfaction and reasons stay in career state; public coverage confirms moves rather than exposing private details. Gym ratings and fictional academies are illustrative, with unverified locations left unknown.
+
+Run regression tests with `node management/tests/gym-system.test.cjs` from the repository root. These exercise the actual management scripts and save migration with a lightweight DOM stub, not a real browser.
+
 ## 3D Simulator
 
 [Play v3.14.2](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.14.2.html) · [Fighter Creator v2.6](https://thisgxy378.github.io/MMA-Manager/simulation/FighterCreator-v2.6.html) · [Previous v3.14.1](simulation/fight-simulator-v3.14.1.html)
