@@ -21,6 +21,12 @@ run(`(()=>{
  const [a,b,c,d]=roster;
  state.events=[eventNormalize({id:'day-test',name:'Event Day Test',date:state.date,done:false,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',rounds:5},{aid:c.id,bid:d.id,slot:'Main Card',rounds:3}]})];
  state.selectedEventId='day-test';state.eventScreen='edit';tab='Events';
+ // Make B a champion so the booked order must reverse without swapping IDs.
+ state.championships[championshipKey(b.promotion,b.gender||'Male',b.division)]={promotion:b.promotion,gender:b.gender||'Male',division:b.division,championId:b.id};
+ // If A is a champion in another division, remove that title for this fixture.
+ for(const t of Object.values(state.championships)){if(t.championId===a.id)t.championId=null;if(t.interimChampionId===a.id)t.interimChampionId=null}
+ const booked=events(),bout=eventSelected().bouts[0];
+ if(eventFightCorners(bout)[0]!==b.id||bout.aid!==a.id||bout.bid!==b.id||!booked.includes('title="Red corner">'+esc(b.name)))throw Error('booking red corner not assigned to champion');
  runEvent();
 })()`);
 const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
@@ -33,6 +39,26 @@ assert.ok(html.includes('ed-next')&&html.includes('Tale of the Tape'));
 assert.ok(!html.includes('Financial results')&&!html.includes('Ticket revenue'));
 assert.equal(run('eventSelected().nextFightIndex'),1);
 assert.equal(run('eventSelected().eventDaySelected'),1);
+assert.ok(run(`(()=>{
+ const b=eventSelected().bouts[0],red=b.bid,a=b.aid;
+ const card=eventDayCard(eventSelected()).split('data-ed-bout="0"')[1].split('data-ed-bout="1"')[0];
+ const redPart=card.split('ed-corner red')[1].split('ed-corner blue')[0];
+ const bluePart=card.split('ed-corner blue')[1];
+ if(!redPart.includes(esc(eventDayFighter(red).name))||!bluePart.includes(esc(eventDayFighter(a).name)))return false;
+ const tale=eventDayTale(b),redTale=tale.split('ed-tale-fighter red')[1].split('ed-tale-fighter blue')[0];
+ if(!redTale.includes(esc(eventDayFighter(red).name)))return false;
+ const cases=[['#10','#2',red],['#2','#10',a],['Not Ranked','#15',red],['Not Ranked','Not Ranked',a],['#3','#3',a],['#1','Champion',red],['Interim champion','Champion',red]];
+ for(const [rankA,rankB,expected] of cases){
+  const test={aid:a,bid:red,eventDayCorners:{[a]:{rank:rankA},[red]:{rank:rankB}}};
+  if(eventFightCorners(test)[0]!==expected)return false;
+ }
+ // Fixed corner persists independently of later changes in rankings.
+ if(eventFightCorners({...b,eventDayCorners:{[a]:{rank:'Champion'},[red]:{rank:'Not Ranked'}}})[0]!==red)return false;
+ const stat=(landed)=>({landed,attempted:99,sig:0,sigAttempt:0,kd:0,td:0,tdAttempt:0,sub:0,control:0});
+ const result=eventDayStats({...b,review:{method:'Unanimous Decision'},scorecards:[{a:28,b:30}],fightStatistics:{overall:{[a]:stat(11),[red]:stat(22)}}});
+ return result.includes('<strong>22/99</strong><span>Total strikes</span><strong>11/99</strong>')&&result.includes('<strong>30</strong><span>Judge 1</span><strong>28</strong>');
+})()`));
+const lockedRed=run('eventSelected().bouts[0].cornerRedId');
 const revenue=run('eventSelected().eventDaySnapshot.revenue');
 run("$('ed-run').onclick=function(){runEvent('instant')}; $('ed-run').onclick()");
 html=rootHTML();
@@ -46,6 +72,7 @@ let reopened=boot(storage.get('mma_gm_management_v01'));
 run=reopened.run;storage=reopened.storage;
 run("tab='Events';state.selectedEventId='day-test';state.eventScreen='edit';render()");
 assert.ok(rootHTML().includes('Post-Fight Review'));
+assert.equal(run('eventSelected().bouts[0].cornerRedId'),lockedRed);
 run("$('ed-next').onclick()");
 assert.equal(run('eventSelected().eventDaySelected'),0);
 assert.ok(rootHTML().includes('Tale of the Tape'));
