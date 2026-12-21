@@ -32,6 +32,15 @@ run(`(()=>{
 const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
 let html=rootHTML();
 assert.ok(html.includes('Event in progress'));
+assert.ok(html.includes('aria-label="Event metrics"')&&html.includes('Attendance')&&html.includes('Capacity:')&&html.includes('Event hype'));
+assert.ok(run(`(()=>{
+ const e=eventSelected(),h=eventDayMetricsHTML(e),p=e.eventDaySnapshot;
+ if(!h.includes(p.attendance.toLocaleString())||!h.includes(p.hype+' / 100')||!h.includes('0 / 2'))return false;
+ const legacy={...e};delete legacy.eventDaySnapshot;
+ const estimated=eventDayMetricsHTML(legacy);
+ return estimated.includes('(estimated)')&&Number.isFinite(legacy.eventDayMetricEstimate.attendance)&&!legacy.eventDaySnapshot;
+})()`));
+
 assert.ok(html.includes('RED CORNER')&&html.includes('BLUE CORNER'));
 assert.ok(html.indexOf('Main Event')<html.indexOf('Main Card'));
 assert.ok(html.indexOf('ed-corner red')<html.indexOf('ed-corner blue'));
@@ -65,6 +74,8 @@ html=rootHTML();
 assert.ok(html.includes('Post-Fight Review')&&html.includes('Overall fight rating'));
 assert.ok(html.includes('Fight statistics'));
 assert.equal(run('eventSelected().nextFightIndex'),0);
+assert.ok(run("eventDayMetricsHTML(eventSelected()).includes('1 / 2')"));
+
 assert.ok(run('eventSelected().bouts[1].review&&!eventSelected().bouts[0].review'));
 run("$('ed-exit').onclick()");
 assert.equal(run("state.eventScreen"),'list');
