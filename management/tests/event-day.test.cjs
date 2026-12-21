@@ -1,0 +1,64 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..');
+function boot(saved=null){
+ const storage=new Map(saved?[['mma_gm_management_v01',saved]]:[]);
+ const el=()=>({innerHTML:'',value:'',style:{},dataset:{},addEventListener(){},querySelector(){return el()},querySelectorAll(){return []},setAttribute(){},appendChild(){},classList:{add(){},remove(){},toggle(){}}});
+ const elements=new Map(),document={getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id)},querySelectorAll(){return []},querySelector(){return el()},addEventListener(){},body:el(),createElement:el};
+ const ctx=vm.createContext({console,document,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},alert(){},confirm(){return true},setTimeout(){},clearTimeout(){},Intl,Blob,URL});
+ ctx.window=ctx;ctx.globalThis=ctx;
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ for(const m of html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g)){
+  const filename=m[1]?.split('?')[0];
+  const code=filename?fs.readFileSync(path.join(root,filename),'utf8'):m[2];
+  vm.runInContext(code,ctx,{filename:filename||'index.html'});
+ }
+ return {ctx,run:code=>vm.runInContext(code,ctx),storage};
+}
+let {run,storage}=boot();
+run("state=initial('UFC');migrate();save()");
+run(`(()=>{
+ const roster=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional');
+ const [a,b,c,d]=roster;
+ state.events=[eventNormalize({id:'day-test',name:'Event Day Test',date:state.date,done:false,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',rounds:5},{aid:c.id,bid:d.id,slot:'Main Card',rounds:3}]})];
+ state.selectedEventId='day-test';state.eventScreen='edit';tab='Events';
+ runEvent();
+})()`);
+const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
+let html=rootHTML();
+assert.ok(html.includes('Event in progress'));
+assert.ok(html.includes('RED CORNER')&&html.includes('BLUE CORNER'));
+assert.ok(html.indexOf('Main Event')<html.indexOf('Main Card'));
+assert.ok(html.indexOf('ed-corner red')<html.indexOf('ed-corner blue'));
+assert.ok(html.includes('ed-next')&&html.includes('Tale of the Tape'));
+assert.ok(!html.includes('Financial results')&&!html.includes('Ticket revenue'));
+assert.equal(run('eventSelected().nextFightIndex'),1);
+assert.equal(run('eventSelected().eventDaySelected'),1);
+const revenue=run('eventSelected().eventDaySnapshot.revenue');
+run("$('ed-run').onclick=function(){runEvent('instant')}; $('ed-run').onclick()");
+html=rootHTML();
+assert.ok(html.includes('Post-Fight Review')&&html.includes('Overall fight rating'));
+assert.ok(html.includes('Fight statistics'));
+assert.equal(run('eventSelected().nextFightIndex'),0);
+assert.ok(run('eventSelected().bouts[1].review&&!eventSelected().bouts[0].review'));
+run("$('ed-exit').onclick()");
+assert.equal(run("state.eventScreen"),'list');
+let reopened=boot(storage.get('mma_gm_management_v01'));
+run=reopened.run;storage=reopened.storage;
+run("tab='Events';state.selectedEventId='day-test';state.eventScreen='edit';render()");
+assert.ok(rootHTML().includes('Post-Fight Review'));
+run("$('ed-next').onclick()");
+assert.equal(run('eventSelected().eventDaySelected'),0);
+assert.ok(rootHTML().includes('Tale of the Tape'));
+run("$('ed-remaining').onclick()");
+html=rootHTML();
+assert.ok(html.includes('Post-Event Review')&&html.includes('Financial results'));
+assert.ok(html.includes('Net profit / loss')&&html.includes('Fight of the Night'));
+assert.equal(run('eventSelected().eventDayFinancials.revenue'),revenue);
+assert.ok(run('(()=>{const e=eventSelected(),f=e.eventDayFinancials;return Math.abs(f.revenue-f.totalCosts-e.actualProfit)<.001&&Math.abs(f.ticketRevenue+f.broadcastRevenue+f.sponsorship-f.revenue)<.001})()'));
+assert.equal(run('eventSelected().bouts.filter(b=>b.review).length'),2);
+run("eventSelected().eventDayPane='social';render()");
+assert.ok(rootHTML().includes('Event social feed'));
+assert.ok(rootHTML().includes('defeats'));
+run("delete eventSelected().eventDayFinancials;delete eventSelected().eventDayPane;render()");
+assert.ok(rootHTML().includes('Detailed financial records were not saved'));
+console.log('PASS: event start, corner order, sequential progress, recap, save and resume, instant completion, event social and financial reconciliation');
