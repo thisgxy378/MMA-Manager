@@ -83,6 +83,20 @@ assert.ok(html.includes('Net profit / loss')&&html.includes('Fight of the Night'
 assert.equal(run('eventSelected().eventDayFinancials.revenue'),revenue);
 assert.ok(run('(()=>{const e=eventSelected(),f=e.eventDayFinancials;return Math.abs(f.revenue-f.totalCosts-e.actualProfit)<.001&&Math.abs(f.ticketRevenue+f.broadcastRevenue+f.sponsorship-f.revenue)<.001})()'));
 assert.equal(run('eventSelected().bouts.filter(b=>b.review).length'),2);
+// Internal development data remains available, but public results and profiles do not reveal it.
+assert.ok(run('eventSelected().bouts.every(b=>Number.isFinite(b.damage)&&Object.keys(b.potentialChanges).length===2&&!/; damage|; potential/i.test(b.result))'));
+assert.ok(run(`(()=>{
+ const e=eventSelected(),b=e.bouts[0],previousResult=b.result,previousReview=b.review;
+ const legacy='Winner defeats Loser by Unanimous Decision (round 3, 30-27; damage 46.066029133534904/100; potential +1 / -3)';
+ const clean='Winner defeats Loser by Unanimous Decision (round 3, 30-27)';
+ if(publicFightResult(legacy)!==clean)return false;
+ b.result=legacy;delete b.review;e.eventDaySelected=0;e.eventDayPane='card';
+ const html=eventDayHTML(e).split('</style>').pop(),booking=events();
+ const fighter=eventDayFighter(b.aid),bio=fighterBioHTML(fighter.id),career=rosterBioTabContent(fighter,'career');
+ b.result=previousResult;b.review=previousReview;
+ return html.includes(clean)&&!html.includes('46.066029')&&!booking.includes('46.066029')&&!bio.includes('Last potential change')&&!bio.includes('Career damage')&&!career.includes('Career damage');
+})()`));
+
 run("eventSelected().eventDayPane='social';render()");
 assert.ok(rootHTML().includes('Event social feed'));
 assert.ok(rootHTML().includes('defeats'));
