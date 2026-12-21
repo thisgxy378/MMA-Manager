@@ -122,7 +122,7 @@ function techniqueBioHTML(f){
  return '<div class="notice">'+(f.realFighter?'Gameplay assessments; unverified techniques use provisional style estimates.':'Generated individual technique profile.')+'</div><h3 style="margin-top:14px">Signature techniques</h3><p>'+ (sig.map(([n])=>esc(n)).join(' · ')||'Not yet identified')+'</p><h3>Technical overview</h3>'+Object.entries(TECHNIQUE_GROUPS).map(([group,names])=>{const rows=names.filter(n=>visible(n,p[n]));if(!rows.length)return '<details><summary>'+group+'</summary><p class="muted">Further scouting required.</p></details>';return '<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:700">'+group+'</summary><table><thead><tr><th>Technique</th><th>Proficiency</th><th>Preference</th></tr></thead><tbody>'+rows.map(n=>'<tr><td>'+esc(n)+'</td><td>'+val(p[n].proficiency,techniqueLevel)+'</td><td>'+val(p[n].preference,techniquePreference)+'</td></tr>').join('')+'</tbody></table></details>'}).join('');
 }
 
-const ROSTER_BIO_TABS=[['information','Information'],['attributes','Attributes'],['techniques','Techniques'],['personality','Personality'],['relationships','Relationships'],['history','Fight History'],['career','Career'],['contract','Contract']];
+const ROSTER_BIO_TABS=[['information','Information'],['attributes','Attributes'],['techniques','Techniques'],['personality','Personality'],['training','Training'],['relationships','Relationships'],['history','Fight History'],['career','Career'],['contract','Contract']];
 function fighterRelationshipProfile(f){
  if(f.promotion!==state.player)return '';
  const morale=Math.round(Number(ensurePersonalityStates(f).morale||50));
@@ -136,6 +136,7 @@ function relationshipText(value){
  return n<=15?'Hostile':n<=35?'Dislike':n<=64?'Neutral':n<=84?'Positive':'Friends';
 }
 function rosterBioTabContent(f,tab){
+ if(tab==='training')return gymProfile(f);
  if(tab==='techniques')return techniqueBioHTML(f);
  const c=(state.contracts||[]).find(x=>x.id===f.id);
  const rows=entries=>'<div class="roster-bio-facts">'+entries.map(([k,v])=>'<div class="roster-bio-fact"><span class="muted">'+esc(k)+'</span><strong>'+(k==='Loyalty'&&tab==='personality'?v:esc(v==null||v===''?'Not recorded':String(v)))+'</strong></div>').join('')+'</div>';
