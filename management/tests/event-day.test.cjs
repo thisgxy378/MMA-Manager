@@ -32,6 +32,25 @@ run(`(()=>{
 const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
 let html=rootHTML();
 assert.ok(html.includes('Event in progress'));
+assert.ok(html.includes('Crowd atmosphere')&&html.includes('Fight centre')&&html.includes('Award watch'));
+assert.ok(html.includes('aria-expanded="false"')&&html.includes('ed-group-heading')&&html.includes('Hype '));
+assert.ok(run(`(()=>{
+ const e=eventSelected(),b=e.bouts[0],h=b.eventDayHype;
+ if(!Number.isFinite(h)||!Number.isFinite(eventCrowd(e).initial)||eventCrowd(e).timeline.length!==0)return false;
+ eventDaySelect(e,0);let html=eventDayCard(e);
+ if(!html.includes('data-ed-bout="0" aria-expanded="true"')||!html.includes('Training sessions (14d)'))return false;
+ eventDaySelect(e,0);html=eventDayCard(e);
+ if(!html.includes('data-ed-bout="0" aria-expanded="false"'))return false;
+ eventDaySelect(e,1);e.eventDayExpanded=null;return true;
+})()`));
+assert.ok(run(`(()=>{
+ const parts=Object.fromEntries(['threats','pace','drama','competition'].map(k=>[k,95]));
+ const hot={aid:1,bid:2,review:{score:95,expectation:65,parts,winnerId:1}};
+ const cold={aid:1,bid:2,review:{score:15,expectation:65,parts:{threats:5,pace:10,drama:5,competition:20},winnerId:2}};
+ const high=eventCrowdShift(65,hot),low=eventCrowdShift(65,cold);
+ return high>65&&low<65&&high<=75&&low>=55&&eventCrowdShift(99,hot)<=100&&eventCrowdShift(1,cold)>=0;
+})()`));
+
 assert.ok(html.includes('aria-label="Event metrics"')&&html.includes('Attendance')&&html.includes('Capacity:')&&html.includes('Event hype'));
 assert.ok(run(`(()=>{
  const e=eventSelected(),h=eventDayMetricsHTML(e),p=e.eventDaySnapshot;
@@ -77,6 +96,12 @@ assert.equal(run('eventSelected().nextFightIndex'),0);
 assert.ok(run("eventDayMetricsHTML(eventSelected()).includes('1 / 2')"));
 
 assert.ok(run('eventSelected().bouts[1].review&&!eventSelected().bouts[0].review'));
+assert.ok(run(`(()=>{
+ const e=eventSelected(),c=eventCrowd(e);if(c.timeline.length!==1||c.timeline[0].bout!==e.bouts[1])return false;
+ eventDaySelect(e,1);const html=eventDayCard(e);return html.includes('data-ed-bout="1" aria-expanded="true"')&&html.includes('Fight statistics')&&html.includes('Fight review');
+})()`));
+const beforeResume=run('eventCrowd(eventSelected()).current');
+
 run("$('ed-exit').onclick()");
 assert.equal(run("state.eventScreen"),'list');
 let reopened=boot(storage.get('mma_gm_management_v01'));
@@ -84,6 +109,8 @@ run=reopened.run;storage=reopened.storage;
 run("tab='Events';state.selectedEventId='day-test';state.eventScreen='edit';render()");
 assert.ok(rootHTML().includes('Post-Fight Review'));
 assert.equal(run('eventSelected().bouts[0].cornerRedId'),lockedRed);
+assert.equal(run('eventCrowd(eventSelected()).current'),beforeResume);
+
 run("$('ed-next').onclick()");
 assert.equal(run('eventSelected().eventDaySelected'),0);
 assert.ok(rootHTML().includes('Tale of the Tape'));
@@ -91,6 +118,13 @@ run("$('ed-remaining').onclick()");
 html=rootHTML();
 assert.ok(html.includes('Post-Event Review')&&html.includes('Financial results'));
 assert.ok(html.includes('Net profit / loss')&&html.includes('Fight of the Night'));
+for(const label of ['Overall event rating','Fight ratings','Standout performances','Fighter popularity changes','Fanbase change','Media &amp; fan reaction','Crowd reaction by fight'])assert.ok(html.includes(label),label);
+assert.ok(run(`(()=>{
+ const e=eventSelected(),r=eventRating(e),c=eventCrowd(e);
+ const expected=Math.round((e.bouts[0].review.score*1.35+e.bouts[1].review.score)/2.35);
+ return r.score===expected&&r.count===2&&c.timeline.length===2&&c.timeline[0].bout===e.bouts[1]&&c.timeline[1].bout===e.bouts[0]&&Number.isFinite(e.eventDayFansAfter)&&e.eventDayPublicReactions.length>0;
+})()`));
+
 assert.equal(run('eventSelected().eventDayFinancials.revenue'),revenue);
 assert.ok(run('(()=>{const e=eventSelected(),f=e.eventDayFinancials;return Math.abs(f.revenue-f.totalCosts-e.actualProfit)<.001&&Math.abs(f.ticketRevenue+f.broadcastRevenue+f.sponsorship-f.revenue)<.001})()'));
 assert.equal(run('eventSelected().bouts.filter(b=>b.review).length'),2);
