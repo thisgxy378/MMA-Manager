@@ -21,6 +21,12 @@ Primary transfers require sustained career pressure, meaningful reasons and norm
 
 Run regression tests with `node management/tests/gym-system.test.cjs` from the repository root. These exercise the actual management scripts and save migration with a lightweight DOM stub, not a real browser.
 
+## Post-fight reviews
+
+After each management bout, the Events screen displays individual and overall entertainment star ratings, using actual simulated action events. Ratings weight finishing threats (30%), pace (20%), drama (15%), offence (15%), competitiveness (10%), momentum (5%) and technical quality (5%). Popularity changes consider opponent, event reach, expectations, championships and hidden decision fatigue. Public fighter-authored social engagement can separately grow popularity. Fight of the Night selects the highest overall entertainment score. Past bouts without telemetry retain their existing results without invented ratings.
+
+Fighter profiles include entertainment history, average and peak rating; completed reviews are saved. Run `node management/tests/fight-review.test.cjs` to exercise telemetry, the instant and commentary result paths, and save persistence. This uses a DOM stub rather than a visual browser and the separate 3D simulator is not yet connected.
+
 ## 3D Simulator
 
 [Play v3.14.2](https://thisgxy378.github.io/MMA-Manager/simulation/fight-simulator-v3.14.2.html) · [Fighter Creator v2.6](https://thisgxy378.github.io/MMA-Manager/simulation/FighterCreator-v2.6.html) · [Previous v3.14.1](simulation/fight-simulator-v3.14.1.html)
