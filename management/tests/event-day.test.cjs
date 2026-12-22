@@ -14,6 +14,40 @@ function boot(saved=null){
  }
  return {ctx,run:code=>vm.runInContext(code,ctx),storage};
 }
+const ratingsTest=boot();
+ratingsTest.run("state=initial('UFC');migrate();save()");
+assert.ok(ratingsTest.run(`(()=>{
+ const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ if(!eq(EVENT_PRESTIGE_WEIGHTS,{popularity:30,rankings:25,championship:25,promotion:10,milestone:5,venue:5}))return false;
+ if(!eq(EVENT_HYPE_WEIGHTS,{popularity:25,rankings:15,rivalry:15,social:15,championship:15,style:5,milestone:4,promotion:3,venue:3}))return false;
+ const [a,b,c,d]=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional');
+ state.events=Array.from({length:49},(_,i)=>({id:'prior-'+i,promotion:'UFC',date:addDays(state.date,-7*(49-i)),done:true,bouts:[]}));
+ state.events.push({id:'other',promotion:'PFL',date:state.date,done:true,bouts:[]});
+ const e=eventNormalize({id:'test-rating',promotion:'UFC',date:state.date,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',title:true},{aid:c.id,bid:d.id,slot:'Early Prelims'}]});
+ state.events.push(e);
+ const r=eventRatings(e),ctx=eventRatingContext(e),f=eventBoutFactors(e,e.bouts[0],ctx),g=eventBoutFactors(e,e.bouts[1],ctx);
+ if(r.number!==50||r.milestone.score!==85||eventMilestone(100).score!==100||eventMilestone(51).score!==0)return false;
+ const expected=Object.fromEntries(Object.keys(f).map(k=>[k,(3*f[k]+.35*g[k])/3.35]));
+ if(r.hype!==eventRatingWeighted(expected,EVENT_HYPE_WEIGHTS)||r.eventPrestige!==eventRatingWeighted(expected,EVENT_PRESTIGE_WEIGHTS))return false;
+ if(eventBoutHype(e.bouts[0],e)!==eventRatingWeighted(f,EVENT_HYPE_WEIGHTS))return false;
+ const original=eventRatings(e);e.marketing+=500000;e.hype+=50;
+ if(eventRatings(e).hype!==original.hype)return false;
+ const topicBefore=s2Hype(a,b);eventPublicity(e,'press conference','test-media');
+ if(s2Hype(a,b)<=topicBefore)return false;
+
+ // Social discussion/rivalry drive hype independently of prestige.
+ const topic=s2Topic(s2Pair(a,b),'Test',[a.id,b.id],'UFC');topic.hype=100;increaseRivalry(a,b,100,'Test');
+ const heated=eventRatings(e);
+ if(heated.hype<=original.hype||heated.eventPrestige!==original.eventPrestige)return false;
+ const before=eventVenueFactors(e).score;
+ e.venueId='london-stadium';refreshEventPrices(e);
+ if(e.capacity!==80000||eventVenueFactors(e).score<before)return false;
+ e.started=true;e.nextFightIndex=1;eventDayStartSnapshot(e);
+ const locked=eventRatings(e);a.popularity=0;topic.hype=0;
+ if(eventRatings(e).hype!==locked.hype||eventRatings(e).eventPrestige!==locked.eventPrestige||e.eventSequence!==50)return false;
+ return eventRatings({id:'legacy',done:true,date:state.date,bouts:[]}).eventPrestige===null;
+})()`));
+
 let {run,storage}=boot();
 run("state=initial('UFC');migrate();save()");
 run(`(()=>{
@@ -32,6 +66,10 @@ run(`(()=>{
 const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
 let html=rootHTML();
 assert.ok(html.includes('Event in progress'));
+assert.ok(html.includes('Event prestige')&&html.includes('Event #1'));
+const eventPrestige=run('eventSelected().eventDaySnapshot.eventPrestige');
+assert.ok(Number.isFinite(eventPrestige));
+
 assert.ok(html.includes('Crowd atmosphere')&&html.includes('Fight centre')&&html.includes('Award watch'));
 assert.ok(html.includes('aria-expanded="false"')&&html.includes('ed-group-heading')&&html.includes('Hype '));
 assert.ok(run(`(()=>{
@@ -109,12 +147,18 @@ run=reopened.run;storage=reopened.storage;
 run("tab='Events';state.selectedEventId='day-test';state.eventScreen='edit';render()");
 assert.ok(rootHTML().includes('Post-Fight Review'));
 assert.equal(run('eventSelected().bouts[0].cornerRedId'),lockedRed);
+assert.equal(run('eventSelected().eventDaySnapshot.eventPrestige'),eventPrestige);
 assert.equal(run('eventCrowd(eventSelected()).current'),beforeResume);
 
 run("$('ed-next').onclick()");
 assert.equal(run('eventSelected().eventDaySelected'),0);
 assert.ok(rootHTML().includes('Tale of the Tape'));
+// Campaign cost has already been paid; event settlement must not debit it a second time.
+run("eventSelected().extraMarketing=25000;state.cash-=25000");
+const cashBeforeSettlement=run('state.cash');
 run("$('ed-remaining').onclick()");
+assert.equal(run('state.cash'),cashBeforeSettlement+run('eventSelected().actualProfit')+25000);
+
 html=rootHTML();
 assert.ok(html.includes('Post-Event Review')&&html.includes('Financial results'));
 assert.ok(html.includes('Net profit / loss')&&html.includes('Fight of the Night'));
@@ -126,6 +170,7 @@ assert.ok(run(`(()=>{
 })()`));
 
 assert.equal(run('eventSelected().eventDayFinancials.revenue'),revenue);
+assert.equal(run('eventSelected().eventDayFinancials.eventPrestige'),eventPrestige);
 assert.ok(run('(()=>{const e=eventSelected(),f=e.eventDayFinancials;return Math.abs(f.revenue-f.totalCosts-e.actualProfit)<.001&&Math.abs(f.ticketRevenue+f.broadcastRevenue+f.sponsorship-f.revenue)<.001})()'));
 assert.equal(run('eventSelected().bouts.filter(b=>b.review).length'),2);
 // Internal development data remains available, but public results and profiles do not reveal it.
