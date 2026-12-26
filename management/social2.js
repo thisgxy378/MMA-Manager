@@ -13,7 +13,7 @@ function s2Profile(f){const a=s2Account(f),o=a.observations,n=o.posts,labels=[];
 
 function s2HypeFactors(a,b,p,options={}){
  const unit=n=>Math.max(0,Math.min(1,Number(n)||0));
- const rank=f=>{const i=rankingPositions(f.promotion,f.gender||'Male',f.division).indexOf(f.id);return i<0?0:(15-i)/15};
+ const rank=f=>{if(holderLabel(f))return 1;const i=rankingPositions(f.promotion,f.gender||'Male',f.division).indexOf(f.id);return i<0?0:(15-i)/15};
  const champ=f=>{const t=state.championships?.[championshipKey(f.promotion,f.gender||'Male',f.division)];return t?.championId===f.id?1:t?.interimChampionId===f.id?.7:0};
  const popularity=unit(((a.popularity??45)+(b.popularity??45))/200),ranking=(rank(a)+rank(b))/2,championship=Math.max(champ(a),champ(b)),rivalry=unit(rivalryIntensity(a,b)/100);
  const fans=Math.max(state.social.fanbases[a.promotion]?.fans||500,state.social.fanbases[b.promotion]?.fans||500),reach=unit((Math.log10(fans)-2.7)/4);
