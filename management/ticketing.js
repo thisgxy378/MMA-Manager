@@ -8,6 +8,7 @@ const fightKey=b=>[b.aid,b.bid].sort().join('-');
 const publicCard=e=>e.publication?.bouts||[];
 const publicEvent=e=>({...e,...e.publication,bouts:publicCard(e)});
 function finalProblem(e){
+ const invalid=protectCard(e);if(invalid)return invalid;
  const bs=e.bouts||[];
  if(bs.length>15)return 'Maximum of 15 fights per event.';
  if(!e.venueBooked)return 'Book a venue first.';
@@ -137,6 +138,7 @@ function openSales(e){
  e.tickets.history.push([state.date,e.tickets.sold]);
 }
 function publishCard(e){
+ const invalid=protectCard(e);if(invalid)return invalid;
  if(!e.venueBooked)return 'Book a venue first.';
  if(e.bouts.length>15)return 'Maximum of 15 fights.';
  if(e.finalised&&!e.tickets&&finalProblem(e))e.finalised=false;
