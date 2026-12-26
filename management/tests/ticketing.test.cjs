@@ -271,3 +271,63 @@ const calReload=boot(calendar.storage.get('mma_gm_management_v01'));
 assert.ok(calReload.run("eventSelected().weighInHeld&&eventSelected().campaigns.filter(x=>x.kind===6&&x.done).length===1"));
 cal(`const optional={...card,type:'Fight Night',campaigns:[]};syncFightWeek(optional)`);
 assert.ok(cal("!optional.campaigns.length&&!scheduleProblem(optional,6,state.date)&&calendarEntries(optional).some(x=>x.color==='weigh')"));
+
+// Independent starts, title contingencies, preparation retention and fees.
+const campGame=boot(),camp=campGame.run;
+camp(`state=initial('UFC');migrate();tab='Events';state.eventScreen='edit';
+const key='UFC|Male|Lightweight',champ=eventDayFighter(state.championships[key].championId);
+const group=state.fighters.filter(f=>f.promotion==='UFC'&&f.gender==='Male'&&f.division==='Lightweight'&&!holderLabel(f));
+const challenger=group[0],initialDate=state.date;
+const e=eventNormalize({id:'reserve',name:'Reserve test',promotion:'UFC',date:addDays(state.date,61),venueBooked:true,bouts:[],acceptedHold:{fighterId:champ.id,opponentId:challenger.id,date:addDays(state.date,61),acceptedOn:state.date}});
+state.events=[e];state.selectedEventId=e.id;syncCamps(e);
+const starting=e.camps[champ.id].physical;`);
+assert.ok(camp("campDisplay(e,champ.id).includes('Fitness')&&!campDisplay(e,champ.id).includes('Tactics')"));
+camp(`for(let i=0;i<4;i++){state.date=addDays(state.date,1);gymDailyTick();campDay(e)}
+const bout={aid:champ.id,bid:challenger.id,title:true,titleType:'undisputed',slot:'Main Event',weightClass:champ.division,rounds:5,acceptedOn:{[champ.id]:initialDate,[challenger.id]:state.date}};
+delete e.acceptedHold;e.bouts.push(bout);syncCamps(e);
+const reserve=group.find(x=>backupEligible(e,bout,x)&&!backupConsent(e,bout,x).length);
+const q=backupQuote(e,bout,reserve),before=state.cash;`);
+assert.ok(camp('e.camps[champ.id].physical>starting&&e.camps[champ.id].plans[challenger.id]>0&&e.camps[challenger.id].plans[champ.id]===0'));
+assert.ok(camp("events().includes('Assign backup fighter')&&events().includes('Tactics')"));
+assert.ok(camp('signBackup(e,bout,reserve,0,0)&&state.cash===before'));
+assert.equal(camp('signBackup(e,bout,reserve,q.fee,q.purse)'),'');
+assert.ok(camp('state.cash===before-q.fee&&!fighterAvailable(reserve,e)&&Object.keys(e.camps[reserve.id].plans).length===2'));
+camp(`for(let i=0;i<6;i++){state.date=addDays(state.date,1);gymDailyTick();campDay(e)}
+e.publication=publicationOf(e);save()`);
+const savedCamp=campGame.storage.get('mma_gm_management_v01');
+for(const championOut of [true,false]){
+ const scenario=boot(savedCamp),step=scenario.run;
+ step(`const e=eventSelected(),b=e.bouts[0],r=b.backup,champ=b.aid,out=${championOut?'b.aid':'b.bid'},other=out===b.aid?b.bid:b.aid;
+ const balance=state.cash,physical=e.camps[other].physical,prior=e.camps[other].plans[out],plan=e.camps[r.id].plans[other];
+ state.date=addDays(e.date,-1);processFightWeek(e);`);
+ assert.ok(step('e.weighInHeld&&e.weighInReport.length===3&&bookingClosed(e)&&r.weighed'));
+ step(`e.injuryWithdrawals=[{fighterId:out,resolved:false}];checkReserves(e);checkReserves(e)`);
+ assert.equal(step('b.titleType'),championOut?'interim':'undisputed');
+ assert.ok(step("r.status==='Activated'&&e.injuryWithdrawals[0].resolved&&!changedCard(e)&&state.cash===balance-r.purse&&e.activationPaid===r.purse"));
+ assert.ok(step("e.camps[other].physical===physical&&e.camps[other].plans[r.id]<prior&&e.camps[r.id].plans[other]===plan"));
+ step(`state.date=e.date;Object.assign(e,{started:true,nextFightIndex:0,results:[],pursesPaid:0,finishers:[],bestFightScore:-1});
+ eventDayStartSnapshot(e);const cash=state.cash;
+ const fight=simulateFightRounds(eventDayFighter(b.aid),eventDayFighter(b.bid),5,e.camps);
+ fight.winner=eventDayFighter(r.id);fight.loser=eventDayFighter(other);runEvent('instant',fight);
+ const belt=state.championships['UFC|Male|Lightweight'];`);
+ assert.ok(step(championOut?'belt.championId===champ&&belt.interimChampionId===r.id':'belt.championId===r.id'));
+ assert.ok(step('e.done&&state.cash===cash+e.actualProfit+e.backupFees+e.activationPaid&&e.eventDayFinancials.costs.some(([k,v])=>k==="Backup preparation fees"&&v===r.fee)'));
+}
+assert.equal(camp("[84,56,42,28,14,8,7,0].map(noticeName).join('|')"),'Full training camp|Standard notice|Reduced training camp|Short notice|Late notice|Emergency replacement|Fight week replacement|Closed');
+const approval=boot(savedCamp).run;
+assert.ok(approval(`(()=>{
+ const card=eventSelected(),b=card.bouts[0],f=eventDayFighter(b.backup.id);
+ const fee=b.backup.fee,purse=b.backup.purse,oldCash=state.cash;
+ delete b.backup;
+ const original=socialHash;
+ try{
+  for(const reject of [b.aid,b.bid]){
+   socialHash=k=>k==='reserve|'+card.id+'|'+reject+'|'+f.id?0:.999;
+   if(!signBackup(card,b,f,fee,purse).includes(eventDayFighter(reject).name)||b.backup||state.cash!==oldCash)return false;
+  }
+ }finally{socialHash=original}
+ state.date=addDays(card.date,-2);
+ if(bookingClosed(card)||!offerDates({eventId:card.id}).includes(card.date))return false;
+ state.date=addDays(card.date,-1);
+ return bookingClosed(card)&&!!signBackup(card,b,f,fee,purse);
+})()`));
