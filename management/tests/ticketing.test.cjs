@@ -157,3 +157,21 @@ belt.run(`applyBeltResult(showBelt,{...defence,titleType:'interim'},former,event
 assert.ok(belt.run("beltTitle.championId===challenger.id&&fighterCardRanking(former)==='Interim champion'&&!contenders().includes(former.id)"));
 belt.run("applyBeltResult(showBelt,defence,challenger,former)");
 assert.ok(belt.run('beltTitle.defenses===1&&beltTitle.interimChampionId===null'));
+
+// A previous migration already ran. Only the archived result sentence survives.
+const legacy=JSON.parse(belt.storage.get('mma_gm_management_v01'));
+legacy.beltResultsVersion=1;
+const legacyKey='UFC|Male|Lightweight',oldTitle=legacy.championships[legacyKey],oldBout=legacy.events[0].bouts[0];
+const winner=oldBout.review.winnerId;
+delete oldBout.review;delete oldBout.result;delete legacy.events[0].publication;
+oldTitle.history=[];
+const fromLegacy=()=>boot(JSON.stringify(legacy));
+assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),winner);
+oldTitle.history=[{date:legacy.date,description:'strip by manager'}];
+assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
+oldTitle.history=[];oldBout.title=false;
+const manual=fromLegacy();
+assert.equal(manual.run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
+assert.match(manual.run('rankingsView()'),/Review title result/);
+manual.run("confirmBeltRepair('UFC|Male|Lightweight')");
+assert.equal(boot(manual.storage.get('mma_gm_management_v01')).run("state.championships['UFC|Male|Lightweight'].championId"),winner);
