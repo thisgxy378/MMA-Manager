@@ -61,7 +61,10 @@ run(`(()=>{
  for(const t of Object.values(state.championships)){if(t.championId===a.id)t.championId=null;if(t.interimChampionId===a.id)t.interimChampionId=null}
  const booked=events(),bout=eventSelected().bouts[0];
  if(eventFightCorners(bout)[0]!==b.id||bout.aid!==a.id||bout.bid!==b.id||!booked.includes('title="Red corner">'+esc(b.name)))throw Error('booking red corner not assigned to champion');
- runEvent();
+ // Existing small cards already underway remain playable after the ticketing upgrade.
+ const legacyEvent=state.events[0];
+ Object.assign(legacyEvent,{started:true,nextFightIndex:1,results:[],pursesPaid:0,finishers:[],bestFightScore:-1});
+ eventDayStartSnapshot(legacyEvent);legacyEvent.reviewPreHype=legacyEvent.eventDaySnapshot.hype;save();render();
 })()`);
 const rootHTML=()=>run("$('root').innerHTML.split('</style>').pop()");
 let html=rootHTML();
@@ -92,7 +95,7 @@ assert.ok(run(`(()=>{
 assert.ok(html.includes('aria-label="Event metrics"')&&html.includes('Attendance')&&html.includes('Capacity:')&&html.includes('Event hype'));
 assert.ok(run(`(()=>{
  const e=eventSelected(),h=eventDayMetricsHTML(e),p=e.eventDaySnapshot;
- if(!h.includes(p.attendance.toLocaleString())||!h.includes(p.hype+' / 100')||!h.includes('0 / 2'))return false;
+ if(!h.includes(p.attendance.toLocaleString())||!h.includes(hypeMeter(p.hype,e))||!h.includes('0 / 2'))return false;
  const legacy={...e};delete legacy.eventDaySnapshot;
  const estimated=eventDayMetricsHTML(legacy);
  return estimated.includes('(estimated)')&&Number.isFinite(legacy.eventDayMetricEstimate.attendance)&&!legacy.eventDaySnapshot;
