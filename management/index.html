@@ -37,21 +37,22 @@ input::placeholder,textarea::placeholder{ text-transform:capitalize; }
 #bookedFighterBio:not(:has(*)){display:none}
 @media(max-width:1050px){.booking-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.booking-row{grid-template-columns:1fr}}
-.price-panel{background:#0c1724;border:1px solid #33465c;padding:18px;border-radius:12px;margin:12px 0}
-.price-panel label{font-size:16px;font-weight:700}
-.price-entry{display:flex;align-items:center;gap:7px;color:#f4c46b;font-weight:700}
-#ticket-price{width:90px;margin:0;font-size:17px;text-align:center}
-.price-entry button{font-size:18px;padding:7px 13px}
-#price-slider{width:100%;margin:20px 0 6px;accent-color:#e9b863;cursor:pointer;padding:0}
-.price-stops{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:5px 0 16px}
-.price-stops button{padding:9px 3px;overflow-wrap:anywhere;font-size:13px}
+.price-panel{display:grid;grid-template-columns:auto minmax(0,1fr) 140px;align-items:center;gap:6px 20px;background:#0c1724;border:1px solid #33465c;padding:10px 14px;border-radius:10px;margin:8px 0}
+.price-panel label,.price-market{font-size:13px;font-weight:600}
+.price-entry{display:flex;align-items:center;gap:5px;margin-top:5px;color:#f4c46b;font-weight:700}
+#ticket-price{width:68px;margin:0;padding:4px;font-size:15px;text-align:center;height:30px}
+.price-entry button{width:30px;height:30px;font-size:16px;padding:0}
+#price-slider{display:block;width:100%;margin:0 0 4px;accent-color:#e9b863;cursor:pointer;padding:0;height:20px}
+.price-stops{display:flex;gap:4px;flex-wrap:wrap}
+.price-stops button{flex:1 0 auto;padding:5px 6px;font-size:12px}
 .price-stops button[aria-pressed=true]{border-color:#f4c46b;background:#392f20;color:#f4c46b}
-.price-stops small{display:block;margin-top:5px;font-size:13px;font-variant-numeric:tabular-nums}
-#price-estimate{display:grid;grid-template-columns:1fr 1.2fr 1fr 1.6fr;gap:14px;border-top:1px solid #33465c;padding:14px 0;font-variant-numeric:tabular-nums}
-#price-estimate small{display:block;color:var(--muted);margin-bottom:6px}
-#price-estimate strong{font-size:14px}
-@media(max-width:1100px){#price-estimate{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){.price-stops{grid-template-columns:repeat(3,1fr)}#price-estimate{grid-template-columns:1fr}}
+.price-stops small{margin-left:5px;font-size:12px;color:#f4c46b}
+.price-panel details{grid-column:1/-1;font-size:13px}
+.price-panel summary{cursor:pointer;color:#efbf65;width:fit-content}
+#price-estimate{display:flex;flex-wrap:wrap;gap:10px 30px;border-top:1px solid #33465c;margin-top:8px;padding:10px 0;font-variant-numeric:tabular-nums}
+#price-estimate small{display:block;color:var(--muted);margin-bottom:3px}
+@media(max-width:1150px){.price-panel{grid-template-columns:1fr 1fr}.price-track{grid-row:2;grid-column:1/-1}.price-market{justify-self:end;width:min(100%,150px)}}
+@media(max-width:500px){.price-panel{grid-template-columns:1fr;gap:8px}.price-market{justify-self:start}}
 </style></head><body><div id="root"></div><script src="gym-system.js?v=gym-network-1"></script><script>
 const PROMOS={UFC:{budget:18000000,prestige:96,desc:'Global leader · high expectations'},PFL:{budget:8000000,prestige:75,desc:'International challenger · build momentum'},ONE:{budget:10500000,prestige:82,desc:'Asian powerhouse · develop regional stars'},RIZIN:{budget:6500000,prestige:77,desc:'Japanese powerhouse · distinctive events'}};
 const REGION=['Eternal MMA','Streetbeefs','Cage Warriors','LFA','OKTAGON MMA','KSW','BRAVE CF'];
@@ -1489,4 +1490,4 @@ for(const c of [...state.contracts]){if(c.fights<=0||now()-c.start>=c.weeks){let
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 render();
-</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=market9"></script><script src="events.js?v=market9"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
+</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=compact10"></script><script src="events.js?v=market9"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
