@@ -17,7 +17,7 @@ function boot(saved=null){
 const {run}=boot();
 run("state=initial('UFC');migrate();save()");
 run(`
-const team=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional');
+const team=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional'&&!holderLabel(f));
 const show=eventNormalize({id:'night',name:'Night',date:addDays(state.date,21),bouts:[],venueBooked:true});
 state.events=[show];state.selectedEventId='night';state.eventScreen='edit';tab='Events';
 function match(i){return {aid:team[i*2].id,bid:team[i*2+1].id,slot:i===0?'Main Event':i===1?'Co-Main Event':'Main Card',rounds:3}}
@@ -132,7 +132,7 @@ belt.run(`state=initial('UFC');migrate();tab='Events';state.eventScreen='edit';
 const beltKey='UFC|Male|Lightweight',beltTitle=state.championships[beltKey];
 const former=eventDayFighter(beltTitle.championId),contenders=()=>rankingPositions('UFC','Male','Lightweight');
 const challenger=eventDayFighter(contenders()[0]);
-const defence={aid:former.id,bid:challenger.id,weightClass:'Lightweight',title:true,titleType:'undisputed',rounds:5,slot:'Main Event'};
+const defence={aid:former.id,bid:challenger.id,weightClass:'Lightweight',title:false,titleType:null,rounds:3,slot:'Main Event'};
 const showBelt=eventNormalize({id:'upset',name:'Upset',promotion:'UFC',date:state.date,bouts:[defence],started:true,nextFightIndex:0,results:[],pursesPaid:0,finishers:[],bestFightScore:-1});
 state.events=[showBelt];state.selectedEventId='upset';eventDayStartSnapshot(showBelt);
 const upset=simulateFightRounds(former,challenger,5);
@@ -176,4 +176,18 @@ assert.equal(automatic.run("state.championships['UFC|Male|Lightweight'].champion
 assert.doesNotMatch(automatic.run('rankingsView()'),/Review title result|Confirm title change/);
 assert.equal(boot(automatic.storage.get('mma_gm_management_v01')).run("state.championships['UFC|Male|Lightweight'].history.length"),1);
 oldBout.titleType=null;
+legacy.beltResultsVersion=3;
+assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),winner);
+delete oldBout.eventDayCorners;
 assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
+assert.ok(belt.run("defence.title&&defence.titleType==='undisputed'&&defence.rounds===5"));
+assert.ok(belt.run(`(()=>{
+ const terms={title:false,rounds:3};
+ if(titleOfferProblem(terms,former,challenger)||!terms.title||terms.rounds!==5)return false;
+ if(!titleOfferProblem({},challenger,{...former,division:'Featherweight'}))return false;
+ const card={bouts:[{aid:former.id,bid:challenger.id,rounds:3}]};
+ card.publication=publicationOf(card);
+ if(protectCard(card)||changedCard(card)||!card.publication.bouts[0].title)return false;
+ $('newFightA').value=former.id;$('newFightB').value=challenger.id;lockDefenceControls();
+ return $('newFightTitle').checked&&$('newFightTitle').disabled&&$('newFightRounds').disabled;
+})()`));
