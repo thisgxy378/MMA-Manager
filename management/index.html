@@ -37,6 +37,21 @@ input::placeholder,textarea::placeholder{ text-transform:capitalize; }
 #bookedFighterBio:not(:has(*)){display:none}
 @media(max-width:1050px){.booking-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.booking-row{grid-template-columns:1fr}}
+.price-panel{background:#0c1724;border:1px solid #33465c;padding:18px;border-radius:12px;margin:12px 0}
+.price-panel label{font-size:16px;font-weight:700}
+.price-entry{display:flex;align-items:center;gap:7px;color:#f4c46b;font-weight:700}
+#ticket-price{width:90px;margin:0;font-size:17px;text-align:center}
+.price-entry button{font-size:18px;padding:7px 13px}
+#price-slider{width:100%;margin:20px 0 6px;accent-color:#e9b863;cursor:pointer;padding:0}
+.price-stops{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:5px 0 16px}
+.price-stops button{padding:9px 3px;overflow-wrap:anywhere;font-size:13px}
+.price-stops button[aria-pressed=true]{border-color:#f4c46b;background:#392f20;color:#f4c46b}
+.price-stops small{display:block;margin-top:5px;font-size:13px;font-variant-numeric:tabular-nums}
+#price-estimate{display:grid;grid-template-columns:1fr 1.2fr 1fr 1.6fr;gap:14px;border-top:1px solid #33465c;padding:14px 0;font-variant-numeric:tabular-nums}
+#price-estimate small{display:block;color:var(--muted);margin-bottom:6px}
+#price-estimate strong{font-size:14px}
+@media(max-width:1100px){#price-estimate{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.price-stops{grid-template-columns:repeat(3,1fr)}#price-estimate{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div><script src="gym-system.js?v=gym-network-1"></script><script>
 const PROMOS={UFC:{budget:18000000,prestige:96,desc:'Global leader · high expectations'},PFL:{budget:8000000,prestige:75,desc:'International challenger · build momentum'},ONE:{budget:10500000,prestige:82,desc:'Asian powerhouse · develop regional stars'},RIZIN:{budget:6500000,prestige:77,desc:'Japanese powerhouse · distinctive events'}};
 const REGION=['Eternal MMA','Streetbeefs','Cage Warriors','LFA','OKTAGON MMA','KSW','BRAVE CF'];
@@ -985,7 +1000,7 @@ function socialPost(type,headline,body,options={}){
  socialInit();const key=options.key||[state.date,type,headline].join('|');if(state.social.posts.some(p=>p.key===key))return;
  const reach=state.social.fanbases[options.promotion||state.player]?.fans||100000;
  const eventReach=Number.isFinite(options.eventPrestige)?Math.max(.8,Math.min(1.2,1+(options.eventPrestige-50)/250)):1;
- const likes=Math.round(Math.sqrt(reach)*(12+socialHash(key)*24)*eventReach);
+ const likes=Math.round(Math.sqrt(reach)*(12+socialHash(key)*24)*eventReach*(1+Math.min(.5,(options.localEngagement||0)*.08)));
  state.social.posts.unshift({key,date:state.date,type,headline,body,promotion:options.promotion||state.player,likes,comments:Math.round(likes*(.06+socialHash(key+'c')*.14))});
  if(typeof s2Record==='function')s2Record(state.social.posts[0],options);
  state.social.posts=state.social.posts.slice(0,200);
@@ -1474,4 +1489,4 @@ for(const c of [...state.contracts]){if(c.fights<=0||now()-c.start>=c.weeks){let
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 render();
-</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=defence8"></script><script src="events.js?v=defence8"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
+</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=market9"></script><script src="events.js?v=market9"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>

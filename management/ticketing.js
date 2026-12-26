@@ -69,11 +69,96 @@ function hypeMeter(value,e,key='public'){
  const trend=!Number.isFinite(old)?'':diff>=3?' ↑ Rising':diff<=-3?' ↓ Falling':' → Stable';
  return '<span style="display:inline-grid;gap:4px;width:min(100%,185px);font-size:13px;vertical-align:middle"><span>'+label+trend+'</span><span aria-hidden="true" style="height:6px;background:#344254;border-radius:6px;overflow:hidden"><span style="display:block;height:100%;width:'+reviewClamp(value)+'%;background:'+['#eb6262','#f59442','#e8c553','#9ace65','#46cf99'][i]+'"></span></span></span>';
 }
+// Game balance parameters, independent of real ticket prices.
+const marketPower={'United States':90,'United Arab Emirates':95,Canada:80,Australia:85,'New Zealand':74,'United Kingdom':82,France:76,Germany:80,Japan:72,Singapore:88,'South Korea':70,Brazil:38,Mexico:42,Thailand:35,'South Africa':40};
+const marketRegions=['United States|Canada|Mexico','Brazil|Argentina|Peru|Chile|Colombia','Australia|New Zealand|Samoa|Fiji','United Kingdom|Ireland|France|Germany|Spain|Poland|Italy|Netherlands|Portugal|Sweden|Denmark','Japan|South Korea|China|Mongolia','Singapore|Thailand|Philippines|Indonesia|Vietnam','United Arab Emirates|Saudi Arabia|Bahrain|Qatar','South Africa|Nigeria|Cameroon|Ghana'].map(s=>s.split('|'));
+const marketDays=(a,b)=>(Date.parse(a)-Date.parse(b))/86400000;
+const marketText=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function localSupport(f,e,b){
+ if(!f||!e.country)return {hype:0,sales:0};
+ const country=f.homeCountry||({USA:'United States',UK:'United Kingdom',England:'United Kingdom',Scotland:'United Kingdom',Wales:'United Kingdom'})[f.nationality]||f.nationality;
+ const city=marketText(f.homeCity||f.hometown||f.homeTown).split(',')[0];
+ const home=country===e.country;
+ const level=home&&city&&city===marketText(e.city)?3:home?2:marketRegions.some(r=>r.includes(country)&&r.includes(e.country))?1:0;
+ if(!level)return {hype:0,sales:0};
+ const previous=level===3?state.events.filter(x=>x.done&&x.id!==e.id&&eventDate(x)<eventDate(e)&&x.city===e.city&&x.country===e.country&&x.bouts?.some(y=>[y.aid,y.bid].includes(f.id))).map(eventDate).sort().pop():null;
+ const returnVisit=!!previous&&marketDays(eventDate(e),previous)>=365;
+ const other=eventDayFighter(f.id===b.aid?b.bid:b.aid);
+ const profile=.42+.46*reviewClamp(f.popularity)/100+(b.title?.1:0)+.025*Math.min(4,f.winStreak||0)+(other&&other.nationality!==e.country?.001*rivalryIntensity(f,other):0)+(returnVisit?.18:0);
+ const scale=profile*({'Main Event':1,'Co-Main Event':.94,'Main Card':.78,Preliminary:.58,'Early Prelims':.44}[b.slot]||.78);
+ return {level,returnVisit,hype:[0,3,5,10][level]*scale,sales:[0,3,6,12][level]*scale};
+}
+function localBout(e,b){
+ const pair=[b.aid,b.bid].map(id=>localSupport(eventDayFighter(id),e,b));
+ const combined=k=>Math.max(...pair.map(x=>x[k]))+.25*Math.min(...pair.map(x=>x[k]));
+ return {hype:combined('hype'),sales:combined('sales')};
+}
+function priceResponse(r){
+ if(r<=1)return 1+.30*(1-Math.exp(-3*(1-r)));
+ const curve=[[1,1],[1.1,.95],[1.2,.88],[1.3,.78],[1.5,.58],[1.75,.35],[2,.15]];
+ for(let i=1;i<curve.length;i++){
+  const [x,y]=curve[i],[a,b]=curve[i-1];
+  if(r<=x)return b+(y-b)*(r-a)/(x-a);
+ }
+ return .15*Math.exp(-2*(r-2));
+}
+function ticketMarket(e,h=audienceHype(e,true)){
+ const promotion=eventPromotion(e),base=eventPrices(e).ticketPrice,power=marketPower[e.country]??55;
+ const fb=state.social?.fanbases?.[promotion],prestige=fb?.prestige??state.prestige??50;
+ const prior=state.events.filter(x=>x.id!==e.id&&eventPromotion(x)===promotion&&x.country===e.country&&x.city===e.city&&eventDate(x)<eventDate(e)&&!x.cancelled&&!x.canceled);
+ const history=prior.filter(x=>x.done&&x.capacity&&(x.tickets||x.eventDayFinancials)).sort((a,b)=>eventDate(b).localeCompare(eventDate(a))).slice(0,6);
+ let performance=0,weight=0;
+ for(const x of history){
+  const w=Math.exp(-marketDays(eventDate(e),eventDate(x))/365);
+  performance+=w*((x.tickets?.sold??x.eventDayFinancials.attendance)/x.capacity-.7);weight+=w;
+ }
+ const record=reviewClamp(50+150*performance/Math.max(1.5,weight));
+ const small=1+(100-prestige)/150;
+ const fatigue=Math.min(.45,prior.filter(x=>x.done||x.publication).reduce((n,x)=>n+Math.max(0,1-marketDays(eventDate(e),eventDate(x))/100)*.23*small,0));
+ const ratings=eventRatings(e,true),quality=depth(e),pop=ratings.parts?.popularity||0;
+ const reach=reviewClamp(100*(fb?.fans||0)/(e.capacity*30));
+ const fit=reviewClamp(55+reach*.45-32*Math.log10(Math.max(.1,e.capacity/5000)));
+ const local=e.bouts.map(b=>localBout(e,b).sales).sort((a,b)=>b-a);
+ const support=Math.min(.25,local.reduce((n,x,i)=>n+x/(1+i*2),0)*small*(.85+record*.003)/100);
+ const index=.25*h+.2*pop+.15*ratings.eventPrestige+.15*power+.1*fit+.1*prestige+.05*record;
+ const fair=Math.max(10,base*(.28+index/78)*(1+(record-50)/500));
+ const trust=state.ticketTrust?.[promotion]?.loyalty??50;
+ const competing=state.events.some(x=>x.id!==e.id&&x.publication&&eventDate(x)===eventDate(e));
+ const strength=(.04+.005*h+.004*quality+.002*ratings.eventPrestige+.0015*prestige+.001*reach)*(.65+.005*fit);
+ const interest=strength*(1+support)*(1-fatigue)*(1+(record-50)/450)*(1+(trust-50)/220)*(competing?.94:1);
+ const anchor=base*(.5+power/250+prestige/400+fit/700);
+ return {fair,interest,trust,max:5*Math.ceil(anchor*2.6/5),anchor,h,quality};
+}
+function ticketTarget(e,m,price){
+ const ratio=price/m.fair;
+ const sensitive=ratio>1?1+Math.max(0,50-m.trust)/75:1;
+ return Math.round(e.capacity*Math.min(1,m.interest*priceResponse(1+(ratio-1)*sensitive)));
+}
 function demand(e,h){
- const p=publicEvent(e),a=eventRatings(p,true),fb=state.social?.fanbases?.[eventPromotion(e)],base=eventPrices(e).ticketPrice;
- const local=p.bouts.filter(b=>[b.aid,b.bid].some(id=>eventDayFighter(id)?.nationality===e.country)).length;
- const competing=state.events.some(x=>x!==e&&x.publication&&eventDate(x)===eventDate(e));
- return .3*h+.2*reviewClamp(70*base/e.ticketPrice)+.15*Math.min(100,40+local*12)+.15*a.eventPrestige+.1*reviewClamp(100*(fb?.fans||0)/(e.capacity*30))+.05*eventVenueFactors(e).score+.05*(competing?0:100);
+ const card=publicEvent(e);
+ return 100*ticketTarget(card,ticketMarket(card,h),e.tickets?.price??e.ticketPrice)/e.capacity;
+}
+function settleTicketValue(e){
+ const t=e.tickets,score=eventRating(e)?.score;
+ if(!t?.marketPrice||score==null||t.assessed)return;
+ t.assessed=true;
+ const promo=eventPromotion(e),fb=state.social?.fanbases?.[promo];
+ const trust=(state.ticketTrust??={})[promo]??={loyalty:50,strikes:0};
+ const ratio=t.price/t.marketPrice;
+ const disappointment=ratio>1.08&&score<Math.min(82,49+30*(ratio-1));
+ if(disappointment){
+  trust.strikes=Math.min(6,trust.strikes+1);
+  trust.loyalty=Math.max(0,trust.loyalty-Math.min(7,2+4*(ratio-1)));
+  if(trust.strikes>=2&&fb){
+   fb.prestige=Math.max(0,fb.prestige-Math.min(1.25,.25*(trust.strikes-1)*ratio));
+   state.prestige=Math.round(fb.prestige);
+  }
+  socialPost('Fans','Fans question ticket prices',e.name+' left fans asking whether the fights were worth the ticket price.',{key:'value-'+e.id});
+ }else{
+  trust.strikes=Math.max(0,trust.strikes-1);
+  trust.loyalty=Math.min(100,trust.loyalty+(score>=80?3:ratio<.9?1:0));
+  if(score>=80)socialPost('Fans','Worth the price of admission',e.name+' delivered a night to remember.',{key:'value-'+e.id});
+ }
 }
 // Internal inventory from ringside to upper seating. Preserve pre-upgrade sales at face value.
 function seatInventory(e){
@@ -100,7 +185,7 @@ function seatInventory(e){
 function changeSeats(e,count,refund=false){
  const t=e.tickets,rows=seatInventory(e);
  let left=Math.max(0,Math.min(Math.round(count),refund?t.sold:e.capacity-t.sold));
- const appeal=(t.openingHype??50)/100,relative=t.price/eventPrices(e).ticketPrice;
+ const appeal=(t.openingHype??50)/100,relative=t.price/(t.marketPrice||eventPrices(e).ticketPrice);
  const weights=rows.map(r=>refund?r.sold:r.cap*Math.pow(r.rate/t.price,(appeal-.95)*Math.min(2,relative)));
  const value=r=>Math.round((r.sold-r.legacy)*r.rate+r.legacy*t.price);
  // Redistribute excess demand when one section fills.
@@ -130,10 +215,10 @@ function changeSeats(e,count,refund=false){
 function sellSeats(e,n){changeSeats(e,n)}
 function openSales(e){
  if(e.tickets||!e.finalised||!e.publication||changedCard(e)||finalProblem(e))return;
- const h=audienceHype(e),d=demand(e,h),ranges=[[1,5],[5,12],[12,25],[25,42],[42,65],[65,95]];
- const [lo,hi]=ranges[h>=90?5:h>=75?4:h>=60?3:h>=40?2:h>=20?1:0];
- const opening=Math.min(e.capacity,Math.round(e.capacity*(lo+(hi-lo)*d/100)/100*Math.min(1.3,d/60)*Math.min(1.3,eventPrices(e).ticketPrice/e.ticketPrice)));
- e.tickets={opened:state.date,price:e.ticketPrice,openingHype:h,sold:0,gross:0,refunds:0,last:state.date,opening,history:[]};
+ const h=audienceHype(e),m=ticketMarket(publicEvent(e),h);
+ const target=ticketTarget(e,m,e.ticketPrice);
+ const opening=Math.min(target,Math.round(target*(eventDate(e)<=state.date?1:.07+.78*Math.pow(h/100,1.6))));
+ e.tickets={opened:state.date,marketPrice:m.fair,price:e.ticketPrice,openingHype:h,sold:0,gross:0,refunds:0,last:state.date,opening,history:[]};
  sellSeats(e,opening*(eventDate(e)<=state.date||opening===e.capacity?1:.7));
  e.tickets.history.push([state.date,e.tickets.sold]);
 }
@@ -148,6 +233,10 @@ function publishCard(e){
   socialPost('News',e.name+(e.publication?' · Card update':' · Event announced'),e.venue+' · '+eventDate(e),{key:'release-'+e.id+'-'+version});
   e.publication=next;
   for(const b of next.bouts)if(!before.some(x=>fightKey(x)===fightKey(b))){
+   for(const id of [b.aid,b.bid]){
+    const f=eventDayFighter(id);
+    if(localSupport(f,e,b).returnVisit)socialPost('Fans',f.name+' returns to '+e.city,'A hometown crowd awaits '+f.name+' at '+e.name+'.',{key:'homecoming-'+e.id+'-'+id,fighterIds:[id],localEngagement:4});
+   }
    socialPost('News','Fight announced: '+eventBoutName(b),e.name+' · '+b.slot,{key:'bout-'+e.id+'-'+version+'-'+fightKey(b),fighterIds:[b.aid,b.bid]});
   }
   if(e.tickets){
@@ -158,7 +247,7 @@ function publishCard(e){
     changeSeats(e,lost,true);
     socialPost('News',e.name+' · Withdrawals',removed.map(eventBoutName).join(', ')+' removed from the card.',{key:'withdraw-'+e.id+'-'+version});
    }
-   sellSeats(e,(e.capacity-t.sold)*Math.max(0,audienceHype(e)-old)/250);
+   sellSeats(e,Math.max(0,e.capacity*demand(e,audienceHype(e))/100-t.sold)*Math.max(0,audienceHype(e)-old)/250);
    if(t.history.at(-1)?.[0]===state.date)t.history.pop();
    t.history.push([state.date,t.sold]);
   }
@@ -207,17 +296,92 @@ function salesTick(){
   recordHype(e);
   const t=e.tickets;if(!t||t.last===state.date)continue;
   const h=audienceHype(e),d=demand(e,h),days=(Date.parse(eventDate(e))-Date.parse(state.date))/86400000;
-  if(t.last===t.opened)sellSeats(e,t.opening-Math.round(t.opening*.7));
-  const rate=Math.pow(d/100,2)*(.034+Math.max(0,7-days)*.009)*Math.min(1.5,eventPrices(e).ticketPrice/t.price);
-  sellSeats(e,e.capacity*rate*(.85+.3*Math.random()));
+  if(t.last===t.opened)sellSeats(e,Math.max(0,Math.min(t.opening,e.capacity*d/100)-t.sold));
+  const remaining=Math.max(0,e.capacity*d/100-t.sold);
+  const pace=days<=0?1:(.85+.3*Math.random())/(days+1)*(days<7?1.4:.85);
+  sellSeats(e,remaining*Math.min(1,pace));
   t.last=state.date;t.history.push([state.date,t.sold]);
  }
+}
+const priceStyles=['Affordable','Competitive','Balanced','Premium','Luxury'];
+function priceStops(m){return [.6,.8,1,1.2,1.6].map(x=>Math.max(10,5*Math.round(x*m.anchor/5)))}
+function ticketEstimate(e,m,price){
+ const announced=e.bouts.filter(b=>publicCard(e).some(x=>fightKey(x)===fightKey(b)&&x.slot===b.slot&&!!x.title===!!b.title)).length;
+ const spread=.065+.24*(1-Math.min(1,announced/Math.max(8,e.bouts.length)));
+ const center=ticketTarget(e,m,price);
+ const range=[-1,1].map(sign=>Math.max(0,Math.min(e.capacity,Math.round(center+sign*spread*(center*.65+e.capacity*.35)))));
+ const gate=range.map(n=>{
+  const sample={...e,tickets:{price,sold:0,gross:0,refunds:0,marketPrice:m.fair,openingHype:m.h}};
+  sellSeats(sample,n);return sample.tickets.gross;
+ });
+ return {center,range,gate};
+}
+function estimateHTML(e,m,price){
+ const {center,range,gate}=ticketEstimate(e,m,price);
+ const stat=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>';
+ return stat('Market demand',hypeMeter(center/e.capacity*100))+stat('Estimated attendance',range.map(n=>n.toLocaleString()).join(' – '))+
+  stat('Occupancy',range.map(n=>Math.round(100*n/e.capacity)+'%').join(' – '))+
+  stat('Estimated gate',gate.map(n=>money(n)).join(' – '));
+}
+function financialRange(e,f,m=ticketMarket(e),price=e.ticketPrice){
+ const {gate}=ticketEstimate(e,m,price);
+ const revenue=gate.map(g=>Math.max(g,e.tickets?e.tickets.gross-e.tickets.refunds:0)+f.broadcastRevenue+f.sponsorship);
+ return '<div class="feed">Projected revenue · '+revenue.map(money).join(' – ')+'</div>'+
+  '<div class="feed">Projected fighter purses · '+money(f.purses)+'</div>'+
+  '<div class="feed">Projected total costs · '+money(f.costs)+'</div>'+
+  '<div class="feed"><strong>Projected profit · '+revenue.map(n=>money(n-f.costs)).join(' – ')+'</strong></div>';
+}
+function priceEditor(e){
+ const m=ticketMarket(e),price=reviewClamp(e.ticketPrice,10,m.max);
+ return `<section class="price-panel"><div class="row"><label for="ticket-price">Average ticket price</label>
+ <div class="price-entry"><button type="button" id="less-price" aria-label="Decrease by five dollars">−</button>
+ $<input id="ticket-price" type="number" min="10" max="${m.max}" step="1" value="${price}">
+ <button type="button" id="more-price" aria-label="Increase by five dollars">+</button></div></div>
+ <input id="price-slider" list="price-ticks" aria-label="Average ticket price in dollars" type="range" min="10" max="${m.max}" step="5" value="${price}">
+ <datalist id="price-ticks"></datalist><div class="price-stops">${priceStyles.map((label,i)=>`<button type="button" data-strategy="${i}">${label}<small>${money(priceStops(m)[i])}</small></button>`).join('')}</div>
+ <div id="price-estimate" aria-live="polite">${estimateHTML(e,m,price)}</div>
+ <small class="muted">Estimates narrow as fights are announced. Prices lock when tickets go on sale.</small></section>`;
+}
+function bindPriceEditor(e){
+ const input=$('ticket-price'),slider=$('price-slider');
+ if(e.tickets||!input||!slider||!slider.max)return;
+ const buttons=[...document.querySelectorAll('[data-strategy]')];
+ let draft,m,stops,finance;
+ function update(value,typing=false){
+  const price=reviewClamp(Math.round(value),10,m.max);
+  if(!typing)input.value=price;
+  slider.value=price;
+  slider.setAttribute('aria-valuetext',money(price));
+  buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(stops[i]===price)));
+  $('price-estimate').innerHTML=estimateHTML(draft,m,price);
+  $('less-price').disabled=price<=10;$('more-price').disabled=price>=m.max;
+  if($('price-financials'))$('price-financials').innerHTML=$('planArena').value?financialRange(draft,finance,m,price):'Select a venue for financial projections.';
+  if(!$('planArena').value)$('price-estimate').textContent='Select an available venue to see the forecast.';
+ }
+ function refresh(){
+  const venueId=$('planArena').value;
+  draft={...e,venueId:venueId||e.venueId,type:$('planType').value||e.type,date:bookingDates(e).find(d=>d.weeks===Number($('planDate').value))?.date||e.date};
+  refreshEventPrices(draft);
+  finance=forecast(draft);m=ticketMarket(draft);stops=priceStops(m);input.max=slider.max=m.max;
+  $('price-ticks').innerHTML=stops.map(n=>'<option value="'+n+'"></option>').join('');
+  buttons.forEach((btn,i)=>btn.querySelector('small').textContent=money(stops[i]));
+  update(+input.value);
+  
+ }
+ buttons.forEach((btn,i)=>btn.onclick=()=>update(stops[i]));
+ slider.oninput=()=>update(+slider.value);
+ input.oninput=()=>{if(input.value)update(+input.value,true)};
+ input.onchange=()=>update(+input.value);
+ $('less-price').onclick=()=>update(+input.value-5);
+ $('more-price').onclick=()=>update(+input.value+5);
+ for(const id of ['planArena','planCity','planType','planDate'])$(id).addEventListener('change',refresh);
+ refresh();
 }
 function plannerHTML(e){
  const t=e.tickets;
  return '<section class="feed"><div class="row"><strong>'+salesStatus(e)+(e.publication&&changedCard(e)?' · Unpublished changes':'')+'</strong><span>'+e.bouts.length+' / 15 confirmed</span></div>'+
  '<div class="event-fields"><label>Projected hype'+hypeMeter(audienceHype(e,true),e,'projected')+'</label><label>Public hype'+hypeMeter(audienceHype(e),e)+'</label></div>'+
- (t?'<div class="row"><strong>'+t.sold.toLocaleString()+' / '+e.capacity.toLocaleString()+' tickets sold</strong><span>'+Math.round(t.sold/e.capacity*100)+'% · Average ticket price '+money(t.price)+'</span></div><progress style="width:100%" max="'+e.capacity+'" value="'+t.sold+'"></progress><details><summary>Sales history</summary>'+t.history.map(([d,n])=>'<div class="row"><span>'+esc(shortDate(d))+'</span><strong>'+n.toLocaleString()+'</strong></div>').join('')+'</details>':'<label>Average ticket price<input id="ticket-price" type="number" min="1" max="10000" value="'+Number(e.ticketPrice)+'"></label>')+
+ (t?'<div class="row"><strong>'+t.sold.toLocaleString()+' / '+e.capacity.toLocaleString()+' tickets sold</strong><span>'+Math.round(t.sold/e.capacity*100)+'% · Average ticket price '+money(t.price)+' · Locked'+'</span></div><progress style="width:100%" max="'+e.capacity+'" value="'+t.sold+'"></progress><details><summary>Sales history</summary>'+t.history.map(([d,n])=>'<div class="row"><span>'+esc(shortDate(d))+'</span><strong>'+n.toLocaleString()+'</strong></div>').join('')+'</details>':priceEditor(e))+
  '<div class="actions" style="margin:14px 0;flex-wrap:wrap"><button id="saveEventDetails">Save</button><button class="primary" id="publish-card">'+(e.publication?'Publish update':'Publish')+'</button><button id="finalise-card" '+(e.finalised?'disabled':'')+'>'+(e.finalised?'Finalised':'Finalise Event')+'</button><button id="discard-editor">Cancel</button></div>'+
  '<p class="muted">'+esc(e.tickets?'Sales remain open during card updates.':finalProblem(e)||'Publish and manually finalise the same card to open ticket sales.')+'</p>'+
  (e.publication&&publicCard(e).length?'<h3>Promotion calendar</h3><div class="event-fields"><label>Activity<select id="campaign-type">'+campaignTypes.map(([name,cost],i)=>'<option value="'+i+'">'+name+' · '+money(cost)+'</option>').join('')+'</select></label><label>Date<input type="date" id="campaign-date" min="'+state.date+'" max="'+eventDate(e)+'" value="'+state.date+'"></label></div><button id="schedule-campaign">Run or schedule</button>'+ (e.campaigns||[]).map(x=>'<div class="row"><span>'+esc(x.date)+' · '+campaignTypes[x.kind][0]+'</span><span>'+(x.failed?'Insufficient funds':x.done?'Completed':'Scheduled')+'</span></div>').join(''):'')+'</section>';
@@ -228,7 +392,7 @@ function plannerCheckpoint(e){
   offers:JSON.stringify((state.inbox||[]).filter(m=>String(m.fightOffer?.eventId)===String(e.id)))};
 }
 function bindPlanner(e){
- bindBooking(e);
+ bindBooking(e);bindPriceEditor(e);
  if(!plannerUndo||plannerUndo.id!==e.id||plannerUndo.date!==state.date)plannerCheckpoint(e);
  const commit=action=>{
   const fields={};
@@ -237,14 +401,15 @@ function bindPlanner(e){
   if(!fields.name?.trim()||!date||date<state.date||bookedEvent(date,e))return alert('Check the event name and date.');
   if(fields.type!==e.type&&!Object.hasOwn(bookingTypes,fields.type))return alert('Choose Fight Night or Pay Per View.');
   if(date!==e.date&&(e.acceptedHold||e.bouts.length))return alert('Keep the agreed date for booked fighters.');
-  const price=Number($('ticket-price')?.value??e.ticketPrice);
-  if(!Number.isInteger(price)||price<1||price>10000)return alert('Choose a whole average ticket price between 1 and 10,000.');
+  const price=Number(e.tickets?.price??$('ticket-price')?.value??e.ticketPrice);
+
   if(action==='finalise'&&!e.venueBooked)return alert('Save or publish the venue booking first.');
   const draft={...e,...fields,date,venueId:e.venueBooked?e.venueId:fields.venueId,venueBooked:true};
   if(draft.broadcast==='PPV'&&draft.type!=='PPV')return alert('Pay Per View requires a Pay Per View event.');
   const conflict=venueConflict(VENUE_CATALOG.find(v=>v.id===draft.venueId),date,e);
   if(conflict)return alert(conflict+'. Choose an available venue.');
   refreshEventPrices(draft);draft.ticketPrice=e.tickets?.price??price;
+  if(!e.tickets&&(!Number.isInteger(price)||price<10||price>ticketMarket(draft).max))return alert('Choose a price from $10 to '+money(ticketMarket(draft).max)+'.');
   if(action==='finalise'&&finalProblem(draft))return alert(finalProblem(draft));
   if(action==='publish'&&draft.bouts.length>15)return alert('Maximum of 15 fights.');
   Object.assign(e,draft);
