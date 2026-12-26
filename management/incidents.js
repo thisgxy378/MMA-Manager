@@ -93,10 +93,21 @@ function withdrawalFactors(e,b,f){
  const cut=Math.max(0,(f.currentWeight||0)-(f.weightLimit||f.currentWeight||0));
  return [injury,health,health+damage,habits+(70-fitness)/100+cut/20+(divisionSteps(f).indexOf(b.weightClass)>=0&&divisionSteps(f).indexOf(b.weightClass)<divisionSteps(f).indexOf(f.division)?.6:0),travel*habits,travel?1:.25,1,habits,habits,habits,Math.max(.15,((f.age||30)-24)/7)].map(x=>x===0?0:reviewClamp(x,.25,3));
 }
-function withdrawalRoll(days,roll,factors){
+// Per fighter, per day. Late risks are immediate so assessment delays
+// cannot push several days of withdrawals onto the weigh-in deadline.
+function withdrawalRoll(days,roll,factors,afterWeigh=false){
+ if(afterWeigh||days===0){
+  // Illness, emergency, medical clearance or disciplinary action.
+  for(const [i,risk] of [[1,.00014],[6,.00007],[2,.00010],[9,.00001]]){
+   roll-=risk*factors[i];
+   if(roll<0)return i;
+  }
+  return -1;
+ }
+ const scale=days>7?1.18:days===7?.54:days>2?.68:.52;
  for(const [i,[,rate,start,end]] of withdrawalRules.entries()){
   if(days<end||days>start&&start!==63)continue;
-  roll-=.93*rate*factors[i]/(start-end+1)/.55;
+  roll-=scale*rate*factors[i]/(start-end+1)/.55;
   if(roll<0)return i;
  }
  return -1;
@@ -117,19 +128,22 @@ function concernNotice(e,b,c,detail=''){
  body:f.name+' vs '+other.name+' · '+b.slot+' · '+marketDays(eventDate(e),state.date)+' days remaining. '+c.reason+'. '+(c.closed?detail:'Next assessment '+c.next+'.'),actions});
  if(c.phase!=='Confirmed')state.withdrawalAlert=state.date;
 }
-function withdrawalTick(){
+function withdrawalTick(afterWeigh=false){
+ const stamp=afterWeigh?"lastPostWeighRisk":"lastRiskDay";
  for(const e of state.events||[]){
-  if(e.done||e.started||!e.bouts?.length||eventDate(e)<=state.date||e.lastRiskDay===state.date)continue;
-  e.lastRiskDay=state.date;
+  if(e.done||e.started||!e.bouts?.length||eventDate(e)<state.date||e[stamp]===state.date)continue;
+
   const days=marketDays(eventDate(e),state.date);
+  if(afterWeigh&&(days!==1||!e.weighInHeld))continue;
+  e[stamp]=state.date;
   for(const b of e.bouts){
    if(b.result||e.injuryWithdrawals?.some(w=>!w.resolved&&[b.aid,b.bid].includes(w.fighterId)))continue;
    let c=e.concerns?.find(x=>!x.closed&&x.key===fightKey(b));
    if(c){
     if(c.next>state.date)continue;
     c.hidden=false;
-    if(c.phase==='Monitoring'&&days>1){
-     c.phase='At risk';c.next=addDays(state.date,Math.min(2,days-1));concernNotice(e,b,c);
+    if(c.phase==='Monitoring'&&days>8){
+     c.phase='At risk';c.next=addDays(state.date,Math.min(2,days-8));concernNotice(e,b,c);
     }else if(incidentRandom(c.id+'|outcome')<.55)withdrawFighter(e,b,c);
     else{
      c.closed=true;c.phase='Confirmed';
@@ -140,12 +154,12 @@ function withdrawalTick(){
    }
    for(const id of [b.aid,b.bid]){
     const f=eventDayFighter(id);if(!f)continue;
-    const seed='risk|'+id+'|'+e.id+'|'+state.date+'|camp';
-    const i=withdrawalRoll(days,incidentRandom(seed),withdrawalFactors(e,b,f));
+    const seed='risk|'+id+'|'+e.id+'|'+state.date+(afterWeigh?'|post-weigh':'|camp');
+    const i=withdrawalRoll(days,incidentRandom(seed),withdrawalFactors(e,b,f),afterWeigh);
     if(i<0)continue;
-    const sudden=days===1||[2,5,6,8,9,10].includes(i);
-    if(sudden&&incidentRandom(seed+'|outcome')>=.55)continue;
-    c={id:seed,key:fightKey(b),fighterId:id,other:id===b.aid?b.bid:b.aid,reason:withdrawalRules[i][0],phase:days<=3?'At risk':'Monitoring',next:addDays(state.date,Math.min(3,days-1)),hidden:!sudden&&i<2&&incidentRandom(seed+'|hide')<(f.hiddenPersonalityFactors.riskTolerance??50)/300};
+    const sudden=days<=8||[2,5,6,8,9,10].includes(i);
+    if(sudden&&days>0&&!afterWeigh&&incidentRandom(seed+'|outcome')>=.55)continue;
+    c={id:seed,key:fightKey(b),fighterId:id,other:id===b.aid?b.bid:b.aid,reason:withdrawalRules[i][0],phase:days<=11?'At risk':'Monitoring',next:addDays(state.date,Math.max(0,Math.min(3,days-8))),hidden:!sudden&&i<2&&incidentRandom(seed+'|hide')<(f.hiddenPersonalityFactors.riskTolerance??50)/300};
     (e.concerns??=[]).push(c);
     if(sudden)withdrawFighter(e,b,c);
     else if(!c.hidden)concernNotice(e,b,c);
@@ -170,7 +184,7 @@ function withdrawFighter(e,b,c){
   f.unavailableUntil=until;f.withdrawalAbsence={until,reason:c.reason};
   if(c.reason==='Training injury')f.trainingInjury={type:c.reason,severity:'Serious',since:state.date,until,private:true};
  }
- const w={fighterId:f.id,reason:c.reason,until,date:state.date,resolved:false};
+ const w={fighterId:f.id,reason:c.reason,until,date:state.date,afterWeigh:!!e.weighInHeld,resolved:false};
  (e.injuryWithdrawals??=[]).push(w);
  if(activateReserve(e,b,f.id)){concernNotice(e,b,c,'Approved backup activated.');return}
  const announced=publicCard(e).find(x=>fightKey(x)===c.key);
