@@ -53,6 +53,25 @@ input::placeholder,textarea::placeholder{ text-transform:capitalize; }
 #price-estimate small{display:block;color:var(--muted);margin-bottom:3px}
 @media(max-width:1150px){.price-panel{grid-template-columns:1fr 1fr}.price-track{grid-row:2;grid-column:1/-1}.price-market{justify-self:end;width:min(100%,150px)}}
 @media(max-width:500px){.price-panel{grid-template-columns:1fr;gap:8px}.price-market{justify-self:start}}
+#promo-calendar{display:grid;grid-template-columns:minmax(300px,1.1fr) minmax(245px,1fr);gap:18px;margin-top:10px}
+.pc-month,.pc-day{background:#0c1724;border:1px solid #33465c;border-radius:10px;padding:12px;min-width:0}
+.pc-month .row button{padding:2px 12px;font-size:19px}
+.pc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.pc-grid small{padding:6px 0;color:#acbccd}
+.pc-grid button{padding:2px 0;background:transparent;border:1px solid transparent;font-size:13px;min-width:0}
+.pc-grid button span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%}
+.pc-grid button.pc-off{color:#8999aa;opacity:1}
+.pc-grid button.pc-event span{border:2px solid #f8c862;color:#ffd477;font-weight:800}
+.pc-grid button.pc-today{outline:1px solid white;outline-offset:-2px}
+.pc-grid button[aria-pressed=true],.pc-grid button:enabled:hover{background:#233953;border-color:#527699}
+.pc-grid button b{display:flex;justify-content:center;gap:3px;height:7px}
+.pc-dot{display:inline-block;flex:none;background:#61afff;width:7px;height:7px;border-radius:50%;vertical-align:middle}
+.pc-night{background:#f8c862}.pc-press{background:#c792ff}.pc-workout{background:#5bdfab}.pc-weigh{background:#ff914e}
+.pc-key{margin:14px 0 8px;font-size:12px;line-height:2;border-top:1px solid #33465c;padding-top:8px}
+.pc-key i{margin:0 5px 0 8px}.pc-day select{width:100%;margin:5px 0 8px}
+.pc-item{display:flex;align-items:center;gap:7px;font-size:13px;margin:10px 0}.pc-item span{flex:1}.pc-item button{padding:4px 7px}
+.pc-day label{display:block;margin-top:12px}.pc-day details{font-size:13px;line-height:1.6}
+@media(max-width:940px){#promo-calendar{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div><script src="gym-system.js?v=gym-network-1"></script><script>
 const PROMOS={UFC:{budget:18000000,prestige:96,desc:'Global leader · high expectations'},PFL:{budget:8000000,prestige:75,desc:'International challenger · build momentum'},ONE:{budget:10500000,prestige:82,desc:'Asian powerhouse · develop regional stars'},RIZIN:{budget:6500000,prestige:77,desc:'Japanese powerhouse · distinctive events'}};
 const REGION=['Eternal MMA','Streetbeefs','Cage Warriors','LFA','OKTAGON MMA','KSW','BRAVE CF'];
@@ -1490,4 +1509,4 @@ for(const c of [...state.contracts]){if(c.fights<=0||now()-c.start>=c.weeks){let
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 render();
-</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=compact10"></script><script src="events.js?v=market9"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
+</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=calendar11"></script><script src="events.js?v=calendar11"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
