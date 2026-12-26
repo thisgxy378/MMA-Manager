@@ -177,6 +177,7 @@ function plannerCheckpoint(e){
   offers:JSON.stringify((state.inbox||[]).filter(m=>String(m.fightOffer?.eventId)===String(e.id)))};
 }
 function bindPlanner(e){
+ bindBooking(e);
  if(!plannerUndo||plannerUndo.id!==e.id||plannerUndo.date!==state.date)plannerCheckpoint(e);
  const commit=action=>{
   const fields={};
@@ -189,6 +190,9 @@ function bindPlanner(e){
   if(!Number.isInteger(price)||price<1||price>10000)return alert('Choose a whole ticket price between 1 and 10,000.');
   if(action==='finalise'&&!e.venueBooked)return alert('Save or publish the venue booking first.');
   const draft={...e,...fields,date,venueId:e.venueBooked?e.venueId:fields.venueId,venueBooked:true};
+  if(draft.broadcast==='PPV'&&draft.type!=='PPV')return alert('Pay Per View requires a Pay Per View event.');
+  const conflict=venueConflict(VENUE_CATALOG.find(v=>v.id===draft.venueId),date,e);
+  if(conflict)return alert(conflict+'. Choose an available venue.');
   refreshEventPrices(draft);draft.ticketPrice=e.tickets?.price??price;
   if(action==='finalise'&&finalProblem(draft))return alert(finalProblem(draft));
   if(action==='publish'&&draft.bouts.length>15)return alert('Maximum of 15 fights.');
