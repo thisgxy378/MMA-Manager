@@ -376,3 +376,31 @@ rescheduleBout(e,b,e.injuryWithdrawals[0]);
 assert.ok(move('e.date===date&&e.bouts.length===1&&!target.bouts.length'));
 move("evaluateFightOffer=()=>({status:'Accepted'});rescheduleBout(e,b,e.injuryWithdrawals[0])");
 assert.ok(move('e.date===date&&!e.bouts.length&&target.bouts.length===1&&e.injuryWithdrawals[0].resolved'));
+
+// A cleared and weighed reserve can step in after weigh-in or on fight day.
+for(const after of [true,false]){
+ const check=boot(savedCamp).run;
+ check(`
+ const e=eventSelected(),b=e.bouts[0],r=b.backup;
+ state.date=addDays(e.date,-1);processFightWeek(e);
+ if(!${after})state.date=e.date;
+ incidentRandom=()=>0;
+ withdrawalTick(${after});withdrawalTick(${after});
+ `);
+ assert.ok(check("e.injuryWithdrawals.length===1&&e.injuryWithdrawals[0].afterWeigh&&r.status==='Activated'&&b.titleType==='interim'"));
+}
+// Neutral 12-fight baseline. Integrate the roll threshold at each opportunity.
+const balance=boot().run(`(()=>{
+ const factors=Array(11).fill(1),clear=[1,1,1,1,1];
+ for(let d=63;d>=0;d--)for(const post of d===1?[false,true]:[false]){
+  let lo=0,hi=1;
+  for(let i=0;i<45;i++){
+   const mid=(lo+hi)/2;
+   if(withdrawalRoll(d,mid,factors,post)<0)hi=mid;else lo=mid;
+  }
+  const survival=(1-lo*(post||!d?1:.55))**24;
+  [true,d<=7,d<=2,post||!d,!d].forEach((include,i)=>{if(include)clear[i]*=survival});
+ }
+ return clear.map(n=>1-n);
+})()`);
+[[.54,.56],[.1,.12],[.03,.05],[.01,.02],[.005,.01]].forEach(([min,max],i)=>assert.ok(balance[i]>=min&&balance[i]<=max));
