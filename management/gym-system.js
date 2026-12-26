@@ -80,7 +80,7 @@ function gymCanAfford(f,km){
  return km<=150||salary>=Math.min(160000,45000+km*8)||purse>=Math.min(40000,12000+km*2)||Number(f.popularity)>=80;
 }
 function gymBookingDays(f){
- return Math.min(Infinity,...(state.events||[]).filter(e=>!e.done&&(String(e.aid)===String(f.id)||String(e.bid)===String(f.id)||(e.bouts||[]).some(b=>String(b.aid)===String(f.id)||String(b.bid)===String(f.id)))).map(e=>gymDays(state.date,eventDate(e))).filter(n=>n>=0));
+ return Math.min(Infinity,...(state.events||[]).filter(e=>!e.done&&(e.acceptedHold?.fighterId===f.id||e.camps?.[f.id]?.active||String(e.aid)===String(f.id)||String(e.bid)===String(f.id)||(e.bouts||[]).some(b=>String(b.aid)===String(f.id)||String(b.bid)===String(f.id)))).map(e=>gymDays(state.date,eventDate(e))).filter(n=>n>=0));
 }
 function gymRankOptions(f,base){
  const focus=gymFocus(f),options=[];
