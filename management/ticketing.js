@@ -258,10 +258,124 @@ function finaliseCard(e){
  const problem=finalProblem(e);if(problem)return problem;
  e.finalised=true;openSales(e);return '';
 }
+// Fight-week dates are derived from the bout date, including across month boundaries.
+function fightWeek(e){
+ const night=eventDate(e),day=new Date(night+'T12:00:00Z').getUTCDay();
+ const monday=addDays(night,-((day+6)%7));
+ return {night,monday,friday:addDays(monday,4),press:addDays(night,-((day+3)%7||7)),weigh:addDays(night,-1)};
+}
+function scheduleProblem(e,kind,date){
+ const week=fightWeek(e);
+ if(!e.publication||!publicCard(e).length)return 'Publish a fight before scheduling promotions.';
+ if(e.started||e.done||!campaignTypes[kind]||!date||date<state.date||date>=week.night)return 'Choose a date from today through the day before the event.';
+ if(kind===6&&e.type==='PPV')return 'Pay Per View press conferences are automatic.';
+ if(kind===7&&(date<week.monday||date>week.friday))return 'Open workouts are available Monday to Friday of fight week.';
+ if(e.campaigns?.some(x=>x.date===date&&x.kind===kind))return 'Already scheduled on this day.';
+ if(date===state.date&&state.cash<campaignTypes[kind][1])return 'Insufficient funds.';
+ return '';
+}
+function syncFightWeek(e){
+ if(e.done||e.started)return;
+ const week=fightWeek(e);
+ e.campaigns=(e.campaigns||[]).filter(x=>x.done||(
+  x.date<week.night&&!(x.kind===7&&(x.date<week.monday||x.date>week.friday))&&
+  !(x.kind===6&&(e.type==='PPV'||x.mandatory))));
+ if(e.type==='PPV'&&!e.campaigns.some(x=>x.kind===6&&x.date===week.press&&x.done)){
+  e.campaigns.push({date:week.press,kind:6,mandatory:true});
+ }
+}
+function processFightWeek(e){
+ if(e.done||e.started)return;
+ syncFightWeek(e);
+ const week=fightWeek(e);
+ if(state.date>=week.weigh&&!e.weighInHeld)holdOfficialWeighIn(e);
+ for(const x of e.campaigns)if(!x.done&&x.date<=state.date)runCampaign(e,x);
+}
+function calendarEntries(e){
+ const week=fightWeek(e);
+ const items=(e.campaigns||[]).map((x,index)=>({...x,index,label:campaignTypes[x.kind]?.[0]||'Promotion',color:x.kind===6?'press':x.kind===7?'workout':'promo'}));
+ items.push({date:week.weigh,label:'Official weigh-in',mandatory:true,done:e.weighInHeld,color:'weigh'});
+ items.push({date:week.night,label:e.name||'Fight night',mandatory:true,color:'night'});
+ return items;
+}
+function calendarMonth(date,delta){
+ const d=new Date(date.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);return iso(d);
+}
+function calendarHTML(e,month,selected,preview=false){
+ const entries=calendarEntries(e),first=calendarMonth(month,0),next=calendarMonth(first,1);
+ const earliest=[state.date,...entries.map(x=>x.date)].sort()[0];
+ const stamp=new Date(first+'T12:00:00Z'),title=stamp.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ const active=entries.filter(x=>x.date===selected);
+ const dot=color=>'<i class="pc-dot pc-'+color+'" aria-hidden="true"></i>';
+ const locked=preview||!e.publication||!publicCard(e).length;
+ let grid=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<small>'+x+'</small>').join('');
+ grid+='<span></span>'.repeat((stamp.getUTCDay()+6)%7);
+ for(let day=first;day<next;day=addDays(day,1)){
+  const list=entries.filter(x=>x.date===day);
+  const label=[shortDate(day),...list.map(x=>x.label+(x.mandatory?' (automatic)':''))].join(' · ');
+  const closed=day<state.date||day>=eventDate(e)||locked;
+  grid+='<button type="button" data-pc-day="'+day+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" aria-pressed="'+(day===selected)+'" class="'+
+   (day===state.date?'pc-today ':'')+(day===eventDate(e)?'pc-event ':'')+(closed?'pc-off':'')+'" '+(closed&&!list.length?'disabled':'')+'><span>'+Number(day.slice(-2))+'</span><b>'+
+   [...new Set(list.map(x=>x.color))].map(dot).join('')+'</b></button>';
+ }
+ const lines=active.map(x=>'<div class="pc-item">'+dot(x.color)+'<span>'+esc(x.label)+'</span><small>'+
+  (x.failed?'Failed':x.done?'Completed':x.mandatory?'Automatic':money(campaignTypes[x.kind][1]))+'</small>'+
+  (!preview&&!x.done&&!x.mandatory&&x.date>=state.date?'<button type="button" data-pc-cancel="'+x.index+'">Cancel</button>':'')+'</div>').join('');
+ const options=campaignTypes.map(([name,cost],kind)=>{
+  if(kind===6&&e.type==='PPV')return '';
+  const problem=scheduleProblem(e,kind,selected);
+  return '<option value="'+kind+'" '+(problem?'disabled':'')+'>'+name+' · '+money(cost)+(problem&&kind===7?' (fight week only)':'')+'</option>';
+ }).join('');
+ const canBook=!locked&&selected>=state.date&&selected<eventDate(e);
+ const note=preview?'Save the event changes to schedule activities.':locked?'Publish a fight to schedule promotions.':'Select a date before fight night to add activities.';
+ return `<div class="pc-month"><div class="row"><button type="button" data-pc-move="-1" aria-label="Previous month" ${first<=calendarMonth(earliest,0)?'disabled':''}>‹</button><strong>${title}</strong><button type="button" data-pc-move="1" aria-label="Next month" ${next>eventDate(e)?'disabled':''}>›</button></div>
+ <div class="pc-grid">${grid}</div></div><div class="pc-day"><strong>${shortDate(selected)}</strong>
+ ${lines||'<p class="muted">No activities scheduled.</p>'}
+ ${active.some(x=>x.color==='weigh')&&e.weighInReport?.length?'<details><summary>Weigh-in results</summary>'+e.weighInReport.map(r=>'<div>'+esc(r)+'</div>').join('')+'</details>':''}
+ ${canBook?'<label>Activity<select id="campaign-type">'+options+'</select></label><button type="button" id="schedule-campaign">Schedule activity</button>':'<p class="muted">'+note+'</p>'}
+ <div class="pc-key">${dot('night')}Event date ${dot('press')}Press conference ${dot('weigh')}Weigh-in ${dot('workout')}Open workouts ${dot('promo')}Promotion</div>
+ <small class="muted">White outline marks today. Automatic activities are included in production costs.</small></div>`;
+}
+function bindCalendar(e){
+ const root=$('promo-calendar');if(!root)return;
+ let month=eventDate(e),selected=month,view=e;
+ const draw=()=>{root.innerHTML=calendarHTML(view,month,selected,view!==e)};
+ function preview(){
+  const date=bookingDates(e).find(x=>x.weeks===Number($('planDate').value))?.date||eventDate(e);
+  const type=$('planType').value||e.type;
+  view=date===eventDate(e)&&type===e.type?e:{...e,date,type,campaigns:[...(e.campaigns||[])]};
+  syncFightWeek(view);month=selected=date;draw();
+ }
+ for(const key of ['planDate','planType'])$(key)?.addEventListener('change',preview);
+ root.onclick=ev=>{
+  const btn=ev.target.closest('button');if(!btn||btn.disabled)return;
+  const {pcDay,pcMove,pcCancel}=btn.dataset;
+  if(pcMove){
+   month=calendarMonth(month,Number(pcMove));
+   selected=month===calendarMonth(eventDate(view),0)?eventDate(view):month===calendarMonth(state.date,0)?state.date:month;
+   return draw();
+  }
+  if(pcDay){selected=pcDay;return draw()}
+  if(view!==e)return;
+  if(pcCancel!=null){
+   const x=e.campaigns[Number(pcCancel)];
+   if(!x||x.date!==selected||x.mandatory||x.done||x.date<state.date)return;
+   e.campaigns.splice(Number(pcCancel),1);
+  }else if(btn.id==='schedule-campaign'){
+   const control=$('campaign-type');if(!control.value)return;
+   const kind=Number(control.value),issue=scheduleProblem(e,kind,selected);
+   if(issue)return alert(issue);
+   const x={date:selected,kind};e.campaigns.push(x);
+   if(selected===state.date)runCampaign(e,x);
+  }else return;
+  recordHype(e);plannerCheckpoint(e);save();draw();
+ };
+ draw();
+}
 function runCampaign(e,x){
  if(x.done||!e.publication||!publicCard(e).length)return;
- const [name,cost,power]=campaignTypes[x.kind];
- if(state.cash<cost){x.done=true;x.failed=true;log(e.name+' · Campaign cancelled for insufficient funds.');return}
+ const [name,fee,power]=campaignTypes[x.kind],cost=x.mandatory?0:fee;
+ if(cost>0&&state.cash<cost){x.done=true;x.failed=true;log(e.name+' · Campaign cancelled for insufficient funds.');return}
  state.cash-=cost;e.extraMarketing=(e.extraMarketing||0)+cost;
  const recent=e.campaigns.filter(y=>y.done&&!y.failed&&y.date>=addDays(state.date,-14));
  const p=publicEvent(e),quality=depth(p),repeat=recent.filter(y=>y.kind===x.kind).length;
@@ -283,7 +397,7 @@ function runCampaign(e,x){
 }
 function salesTick(){
  for(const e of state.events.filter(x=>!x.done&&!x.started&&eventDate(x)>=state.date)){
-  for(const x of e.campaigns||[])if(!x.done&&x.date<=state.date)runCampaign(e,x);
+  processFightWeek(e);
   if(!e.lastRumourCheck||e.lastRumourCheck!==state.date){
    e.lastRumourCheck=state.date;
    for(const b of e.bouts){
@@ -380,13 +494,14 @@ function bindPriceEditor(e){
  refresh();
 }
 function plannerHTML(e){
+ syncFightWeek(e);
  const t=e.tickets;
  return '<section class="feed"><div class="row"><strong>'+salesStatus(e)+(e.publication&&changedCard(e)?' · Unpublished changes':'')+'</strong><span>'+e.bouts.length+' / 15 confirmed</span></div>'+
  '<div class="event-fields"><label>Projected hype'+hypeMeter(audienceHype(e,true),e,'projected')+'</label><label>Public hype'+hypeMeter(audienceHype(e),e)+'</label></div>'+
  (t?'<div class="row"><strong>'+t.sold.toLocaleString()+' / '+e.capacity.toLocaleString()+' tickets sold</strong><span>'+Math.round(t.sold/e.capacity*100)+'% · Average ticket price '+money(t.price)+' · Locked'+'</span></div><progress style="width:100%" max="'+e.capacity+'" value="'+t.sold+'"></progress><details><summary>Sales history</summary>'+t.history.map(([d,n])=>'<div class="row"><span>'+esc(shortDate(d))+'</span><strong>'+n.toLocaleString()+'</strong></div>').join('')+'</details>':priceEditor(e))+
  '<div class="actions" style="margin:14px 0;flex-wrap:wrap"><button id="saveEventDetails">Save</button><button class="primary" id="publish-card">'+(e.publication?'Publish update':'Publish')+'</button><button id="finalise-card" '+(e.finalised?'disabled':'')+'>'+(e.finalised?'Finalised':'Finalise Event')+'</button><button id="discard-editor">Cancel</button></div>'+
  '<p class="muted">'+esc(e.tickets?'Sales remain open during card updates.':finalProblem(e)||'Publish and manually finalise the same card to open ticket sales.')+'</p>'+
- (e.publication&&publicCard(e).length?'<h3>Promotion calendar</h3><div class="event-fields"><label>Activity<select id="campaign-type">'+campaignTypes.map(([name,cost],i)=>'<option value="'+i+'">'+name+' · '+money(cost)+'</option>').join('')+'</select></label><label>Date<input type="date" id="campaign-date" min="'+state.date+'" max="'+eventDate(e)+'" value="'+state.date+'"></label></div><button id="schedule-campaign">Run or schedule</button>'+ (e.campaigns||[]).map(x=>'<div class="row"><span>'+esc(x.date)+' · '+campaignTypes[x.kind][0]+'</span><span>'+(x.failed?'Insufficient funds':x.done?'Completed':'Scheduled')+'</span></div>').join(''):'')+'</section>';
+ '<h3>Promotion calendar</h3><div id="promo-calendar">'+calendarHTML(e,eventDate(e),eventDate(e))+'</div></section>';
 }
 let plannerUndo=null;
 function plannerCheckpoint(e){
@@ -417,7 +532,7 @@ function bindPlanner(e){
   Object.assign(e,draft);
   const error=action==='publish'?publishCard(e):action==='finalise'?finaliseCard(e):'';
   if(error)return alert(error);
-  recordHype(e);plannerCheckpoint(e);save();render();
+  processFightWeek(e);recordHype(e);plannerCheckpoint(e);save();render();
  };
  $('saveEventDetails').onclick=()=>commit('save');
  $('publish-card').onclick=()=>commit('publish');
@@ -430,14 +545,5 @@ function bindPlanner(e){
   }
   plannerUndo=null;state.eventScreen='list';save();render();
  };
- const schedule=$('schedule-campaign');
- if(schedule)schedule.onclick=()=>{
-  const kind=Number($('campaign-type').value),date=$('campaign-date').value;
-  if(!campaignTypes[kind]||!date||date<state.date||date>eventDate(e))return alert('Choose a campaign date before the event starts.');
-  e.campaigns??=[];
-  if(e.campaigns.some(x=>x.date===date&&x.kind===kind))return alert('Already scheduled for this date.');
-  if(date===state.date&&state.cash<campaignTypes[kind][1])return alert('Insufficient funds.');
-  const x={date,kind};e.campaigns.push(x);if(date===state.date)runCampaign(e,x);
-  recordHype(e);plannerCheckpoint(e);save();render();
- };
+ bindCalendar(e);
 }
