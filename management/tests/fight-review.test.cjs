@@ -50,7 +50,10 @@ const results=run(`(()=>{
  const [a,b,c,d]=roster;
  state.events=[eventNormalize({id:'review-test',name:'Test Event',date:state.date,done:false,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',rounds:5},{aid:c.id,bid:d.id,slot:'Main Card',rounds:3}]})];
  state.selectedEventId='review-test';state.eventScreen='edit';tab='Events';
- runEvent();runEvent('instant');
+ // Existing small cards already underway remain playable after the ticketing upgrade.
+ const legacyEvent=state.events[0];
+ Object.assign(legacyEvent,{started:true,nextFightIndex:1,results:[],pursesPaid:0,finishers:[],bestFightScore:-1});
+ eventDayStartSnapshot(legacyEvent);legacyEvent.reviewPreHype=legacyEvent.eventDaySnapshot.hype;save();render();runEvent('instant');
  const e=state.events[0],first=e.bouts[1],summary=events();
  const continued=!e.done&&first.review&&summary.includes('Post-Fight Review')&&summary.includes('Overall fight rating');
  const fight=simulateFightRounds(a,b,5);runEvent('commentary',fight);
