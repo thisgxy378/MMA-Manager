@@ -170,8 +170,10 @@ assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].champ
 oldTitle.history=[{date:legacy.date,description:'strip by manager'}];
 assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
 oldTitle.history=[];oldBout.title=false;
-const manual=fromLegacy();
-assert.equal(manual.run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
-assert.match(manual.run('rankingsView()'),/Review title result/);
-manual.run("confirmBeltRepair('UFC|Male|Lightweight')");
-assert.equal(boot(manual.storage.get('mma_gm_management_v01')).run("state.championships['UFC|Male|Lightweight'].championId"),winner);
+legacy.beltResultsVersion=2;
+const automatic=fromLegacy();
+assert.equal(automatic.run("state.championships['UFC|Male|Lightweight'].championId"),winner);
+assert.doesNotMatch(automatic.run('rankingsView()'),/Review title result|Confirm title change/);
+assert.equal(boot(automatic.storage.get('mma_gm_management_v01')).run("state.championships['UFC|Male|Lightweight'].history.length"),1);
+oldBout.titleType=null;
+assert.equal(fromLegacy().run("state.championships['UFC|Male|Lightweight'].championId"),oldTitle.championId);
