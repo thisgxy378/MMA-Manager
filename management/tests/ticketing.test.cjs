@@ -100,3 +100,28 @@ book("formFields.broadcast='Streaming';$('saveEventDetails').onclick()");
 assert.ok(book('night.venueBooked&&night.venueId===openVenue.id&&night.city===openVenue.city'));
 assert.equal(book("venueConflict(openVenue,night.date,{})"),'Reserved');
 assert.equal(book("venueConflict(openVenue,night.date,night)"),'');
+
+const picker=book("eventFighterCards([athlete],night)");
+assert.doesNotMatch(picker,/potential/i);
+assert.match(picker,/Hide unavailable fighters/);
+assert.ok(book('eventFighterCards([athlete],night).includes(fighterFlag(athlete))&&eventFighterCards([athlete],night).includes(eventDayCornerSnapshot(athlete).rank)'));
+book(`const unavailableCard={dataset:{fighterCard:String(athlete.id),search:'test'},querySelector:()=>({disabled:true})};
+$('eventFighterGrid').querySelectorAll=()=>[unavailableCard];
+$('hideUnavailable').checked=true;bindFighterCards()`);
+assert.ok(book('unavailableCard.hidden'));
+assert.ok(book("$('eventResetFilters').onclick();!unavailableCard.hidden"));
+assert.match(run('plannerHTML(show)'),/Average ticket price/);
+assert.ok(run(`VENUE_CATALOG.every(v=>{
+ const e={venueId:v.id,capacity:v.capacity,tickets:{price:99,sold:0,gross:0,refunds:0,openingHype:35}},t=e.tickets;
+ sellSeats(e,Math.floor(e.capacity/2));
+ if(t.gross>=t.sold*t.price)return false;
+ changeSeats(e,100,true);
+ sellSeats(e,e.capacity);
+ if(t.sold!==e.capacity||t.gross-t.refunds!==e.capacity*99)return false;
+ changeSeats(e,e.capacity,true);
+ return t.sold===0&&t.gross===t.refunds;
+})`));
+assert.ok(run(`const oldSale={capacity:1500,tickets:{price:80,sold:700,gross:64000,refunds:8000}};
+sellSeats(oldSale,0);
+oldSale.tickets.gross===64000&&oldSale.tickets.refunds===8000&&oldSale.tickets.sold===700`));
+assert.match(run('eventDaySummary(show)'),/Gate revenue/);assert.doesNotMatch(run('eventDaySummary(show)'),/Gross ticket sales|Ticket refunds/);

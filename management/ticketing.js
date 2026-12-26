@@ -74,10 +74,59 @@ function demand(e,h){
  const competing=state.events.some(x=>x!==e&&x.publication&&eventDate(x)===eventDate(e));
  return .3*h+.2*reviewClamp(70*base/e.ticketPrice)+.15*Math.min(100,40+local*12)+.15*a.eventPrestige+.1*reviewClamp(100*(fb?.fans||0)/(e.capacity*30))+.05*eventVenueFactors(e).score+.05*(competing?0:100);
 }
-function sellSeats(e,n){
- const t=e.tickets,qty=Math.max(0,Math.min(e.capacity-t.sold,Math.round(n)));
- t.sold+=qty;t.gross+=qty*t.price;
+// Internal inventory from ringside to upper seating. Preserve pre-upgrade sales at face value.
+function seatInventory(e){
+ const t=e.tickets;
+ if(t.sections)return t.sections;
+ const mix=e.capacity>=30000?[3,7,20,35,35]:e.capacity<5000?[10,20,35,25,10]:[5,10,25,35,25];
+ let percent=0,allocated=0,prior=0;
+ const rows=mix.map((share,i)=>{
+  percent+=share;
+  const end=Math.round(e.capacity*percent/100),cap=end-allocated;
+  const old=Math.round(t.sold*end/e.capacity),legacy=old-prior;
+  allocated=end;prior=old;
+  return {cap,sold:legacy,legacy,rate:[3.5,1.8,1.2,.7,.4][i]};
+ });
+ const scale=e.capacity*t.price/rows.reduce((sum,r)=>sum+r.rate*r.cap,0);
+ let total=0;
+ for(const r of rows){
+  const prior=Math.round(total);
+  total+=r.cap*r.rate*scale;
+  r.rate=r.cap?(Math.round(total)-prior)/r.cap:t.price;
+ }
+ return t.sections=rows;
 }
+function changeSeats(e,count,refund=false){
+ const t=e.tickets,rows=seatInventory(e);
+ let left=Math.max(0,Math.min(Math.round(count),refund?t.sold:e.capacity-t.sold));
+ const appeal=(t.openingHype??50)/100,relative=t.price/eventPrices(e).ticketPrice;
+ const weights=rows.map(r=>refund?r.sold:r.cap*Math.pow(r.rate/t.price,(appeal-.95)*Math.min(2,relative)));
+ const value=r=>Math.round((r.sold-r.legacy)*r.rate+r.legacy*t.price);
+ // Redistribute excess demand when one section fills.
+ while(left>0){
+  const room=rows.map(r=>refund?r.sold:r.cap-r.sold);
+  const total=weights.reduce((s,w,i)=>s+(room[i]>0?w:0),0);
+  if(!total)break;
+  let cumulative=0,assigned=0;
+  const batch=left;
+  rows.forEach((r,i)=>{
+   if(!room[i])return;
+   cumulative+=weights[i];
+   const target=Math.round(batch*cumulative/total);
+   const qty=Math.min(room[i],target-assigned);
+   assigned=target;
+   if(!qty)return;
+   const before=value(r);
+   if(refund)r.legacy-=Math.round(qty*r.legacy/r.sold);
+   r.sold+=refund?-qty:qty;
+   t.sold+=refund?-qty:qty;
+   if(refund)t.refunds+=before-value(r);
+   else t.gross+=value(r)-before;
+   left-=qty;
+  });
+ }
+}
+function sellSeats(e,n){changeSeats(e,n)}
 function openSales(e){
  if(e.tickets||!e.finalised||!e.publication||changedCard(e)||finalProblem(e))return;
  const h=audienceHype(e),d=demand(e,h),ranges=[[1,5],[5,12],[12,25],[25,42],[42,65],[65,95]];
@@ -104,7 +153,7 @@ function publishCard(e){
    const t=e.tickets;
    if(removed.length){
     const lost=Math.round(t.sold*Math.min(.25,removed.reduce((n,b)=>n+(b.slot==='Main Event'?.12:b.slot==='Co-Main Event'?.05:.008),0)));
-    t.sold-=lost;t.refunds+=lost*t.price;
+    changeSeats(e,lost,true);
     socialPost('News',e.name+' · Withdrawals',removed.map(eventBoutName).join(', ')+' removed from the card.',{key:'withdraw-'+e.id+'-'+version});
    }
    sellSeats(e,(e.capacity-t.sold)*Math.max(0,audienceHype(e)-old)/250);
@@ -166,7 +215,7 @@ function plannerHTML(e){
  const t=e.tickets;
  return '<section class="feed"><div class="row"><strong>'+salesStatus(e)+(e.publication&&changedCard(e)?' · Unpublished changes':'')+'</strong><span>'+e.bouts.length+' / 15 confirmed</span></div>'+
  '<div class="event-fields"><label>Projected hype'+hypeMeter(audienceHype(e,true),e,'projected')+'</label><label>Public hype'+hypeMeter(audienceHype(e),e)+'</label></div>'+
- (t?'<div class="row"><strong>'+t.sold.toLocaleString()+' / '+e.capacity.toLocaleString()+' tickets sold</strong><span>'+Math.round(t.sold/e.capacity*100)+'% · '+money(t.price)+' per ticket</span></div><progress style="width:100%" max="'+e.capacity+'" value="'+t.sold+'"></progress><details><summary>Sales history</summary>'+t.history.map(([d,n])=>'<div class="row"><span>'+esc(shortDate(d))+'</span><strong>'+n.toLocaleString()+'</strong></div>').join('')+'</details>':'<label>Ticket price<input id="ticket-price" type="number" min="1" max="10000" value="'+Number(e.ticketPrice)+'"></label>')+
+ (t?'<div class="row"><strong>'+t.sold.toLocaleString()+' / '+e.capacity.toLocaleString()+' tickets sold</strong><span>'+Math.round(t.sold/e.capacity*100)+'% · Average ticket price '+money(t.price)+'</span></div><progress style="width:100%" max="'+e.capacity+'" value="'+t.sold+'"></progress><details><summary>Sales history</summary>'+t.history.map(([d,n])=>'<div class="row"><span>'+esc(shortDate(d))+'</span><strong>'+n.toLocaleString()+'</strong></div>').join('')+'</details>':'<label>Average ticket price<input id="ticket-price" type="number" min="1" max="10000" value="'+Number(e.ticketPrice)+'"></label>')+
  '<div class="actions" style="margin:14px 0;flex-wrap:wrap"><button id="saveEventDetails">Save</button><button class="primary" id="publish-card">'+(e.publication?'Publish update':'Publish')+'</button><button id="finalise-card" '+(e.finalised?'disabled':'')+'>'+(e.finalised?'Finalised':'Finalise Event')+'</button><button id="discard-editor">Cancel</button></div>'+
  '<p class="muted">'+esc(e.tickets?'Sales remain open during card updates.':finalProblem(e)||'Publish and manually finalise the same card to open ticket sales.')+'</p>'+
  (e.publication&&publicCard(e).length?'<h3>Promotion calendar</h3><div class="event-fields"><label>Activity<select id="campaign-type">'+campaignTypes.map(([name,cost],i)=>'<option value="'+i+'">'+name+' · '+money(cost)+'</option>').join('')+'</select></label><label>Date<input type="date" id="campaign-date" min="'+state.date+'" max="'+eventDate(e)+'" value="'+state.date+'"></label></div><button id="schedule-campaign">Run or schedule</button>'+ (e.campaigns||[]).map(x=>'<div class="row"><span>'+esc(x.date)+' · '+campaignTypes[x.kind][0]+'</span><span>'+(x.failed?'Insufficient funds':x.done?'Completed':'Scheduled')+'</span></div>').join(''):'')+'</section>';
@@ -187,7 +236,7 @@ function bindPlanner(e){
   if(fields.type!==e.type&&!Object.hasOwn(bookingTypes,fields.type))return alert('Choose Fight Night or Pay Per View.');
   if(date!==e.date&&(e.acceptedHold||e.bouts.length))return alert('Keep the agreed date for booked fighters.');
   const price=Number($('ticket-price')?.value??e.ticketPrice);
-  if(!Number.isInteger(price)||price<1||price>10000)return alert('Choose a whole ticket price between 1 and 10,000.');
+  if(!Number.isInteger(price)||price<1||price>10000)return alert('Choose a whole average ticket price between 1 and 10,000.');
   if(action==='finalise'&&!e.venueBooked)return alert('Save or publish the venue booking first.');
   const draft={...e,...fields,date,venueId:e.venueBooked?e.venueId:fields.venueId,venueBooked:true};
   if(draft.broadcast==='PPV'&&draft.type!=='PPV')return alert('Pay Per View requires a Pay Per View event.');
