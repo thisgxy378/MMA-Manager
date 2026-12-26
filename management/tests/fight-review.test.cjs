@@ -47,7 +47,7 @@ assert.ok(run(`(()=>{
 assert.ok(run('reviewFatigueStep(4,90,true,true)<reviewFatigueStep(4,25,true,true)'));
 const results=run(`(()=>{
  const roster=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional');
- const [a,b,c,d]=roster;
+ const [a,b,c,d]=roster.filter(f=>f.division==='Lightweight'&&f.gender==='Male'&&!holderLabel(f));
  state.events=[eventNormalize({id:'review-test',name:'Test Event',date:state.date,done:false,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',rounds:5},{aid:c.id,bid:d.id,slot:'Main Card',rounds:3}]})];
  state.selectedEventId='review-test';state.eventScreen='edit';tab='Events';
  // Existing small cards already underway remain playable after the ticketing upgrade.
