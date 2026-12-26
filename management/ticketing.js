@@ -223,11 +223,13 @@ function openSales(e){
  e.tickets.history.push([state.date,e.tickets.sold]);
 }
 function publishCard(e){
+ if(e.injuryWithdrawals?.some(w=>!w.resolved))return 'Resolve withdrawals before publishing.';
  const invalid=protectCard(e);if(invalid)return invalid;
  if(!e.venueBooked)return 'Book a venue first.';
  if(e.bouts.length>15)return 'Maximum of 15 fights.';
  if(e.finalised&&!e.tickets&&finalProblem(e))e.finalised=false;
  const before=publicCard(e),old=audienceHype(e),next=publicationOf(e);
+ for(const w of e.injuryWithdrawals||[])if(w.resolved)settleCardChange(e,w,next.bouts);
  if(changedCard(e)){
   const version=e.releaseVersion=(e.releaseVersion||0)+1;
   socialPost('News',e.name+(e.publication?' · Card update':' · Event announced'),e.venue+' · '+eventDate(e),{key:'release-'+e.id+'-'+version});
@@ -243,7 +245,7 @@ function publishCard(e){
    const removed=before.filter(b=>!next.bouts.some(x=>fightKey(x)===fightKey(b)));
    const t=e.tickets;
    if(removed.length){
-    const lost=Math.round(t.sold*Math.min(.25,removed.reduce((n,b)=>n+(b.slot==='Main Event'?.12:b.slot==='Co-Main Event'?.05:.008),0)));
+    const lost=Math.round(t.sold*Math.min(.25,removed.reduce((n,b)=>n+withdrawalImpact(e,b,next.bouts),0)));
     changeSeats(e,lost,true);
     socialPost('News',e.name+' · Withdrawals',removed.map(eventBoutName).join(', ')+' removed from the card.',{key:'withdraw-'+e.id+'-'+version});
    }
@@ -399,9 +401,11 @@ function runCampaign(e,x){
 function salesTick(){
  for(const e of state.events.filter(x=>!x.done&&!x.started&&eventDate(x)>=state.date)){
   campDay(e);processFightWeek(e);
+  if(eventDate(e)===state.date)for(const w of e.injuryWithdrawals||[])settleCardChange(e,w,publicCard(e));
   if(!e.lastRumourCheck||e.lastRumourCheck!==state.date){
    e.lastRumourCheck=state.date;
    for(const b of e.bouts){
+    if(e.injuryWithdrawals?.some(w=>!w.resolved&&[b.aid,b.bid].includes(w.fighterId)))continue;
     const key=fightKey(b);if(publicCard(e).some(x=>fightKey(x)===key)||e.rumours?.some(x=>x.key===key))continue;
     const f=eventDayFighter(b.aid),g=eventDayFighter(b.bid);if(!f||!g)continue;
     const risk=.00003*(1+Number(!!b.title)+rivalryIntensity(f,g)/50+(200-(f.hiddenPersonalityFactors?.discipline??50)-(g.hiddenPersonalityFactors?.discipline??50))/100+(f.popularity+g.popularity)/100);
