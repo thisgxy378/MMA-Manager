@@ -979,6 +979,52 @@ function startLiveCommentary(){
  step();schedule();
 }
 function eventMedicalReady(e,bouts){return !bouts.some(b=>[b.aid,b.bid].some(id=>{const f=state.fighters.find(x=>x.id===id);return f?.unavailableUntil&&f.unavailableUntil>eventDate(e)}))}
+function applyBeltResult(e,b,w,l,repair=false){
+ if(!b.title)return;
+ const promotion=eventPromotion(e),gender=w.gender||'Male',division=b.weightClass||b.eventDayCorners?.[w.id]?.division||w.division;
+ const key=championshipKey(promotion,gender,division),date=eventDate(e);
+ state.championships??={};
+ if(repair&&!state.championships[key])return;
+ const t=state.championships[key]??={promotion,gender,division,status:'vacant',defenses:0};
+ const interim=b.titleType==='interim',holder=interim?'interimChampionId':'championId';
+ const old=t[holder],defence=String(old)===String(w.id);
+ if(repair){
+  // Only recover a documented loss by the still-listed holder. Respect later management actions.
+  if(String(old)!==String(l.id)||t.lastDefence>date||t.reignStart>date||
+    t.history?.some(h=>h.date>date||h.date===date&&/^(strip|vacate)/i.test(h.description)))return;
+ }
+ if(!interim&&[w.id,l.id].some(id=>String(id)===String(t.interimChampionId))){
+  t.interimChampionId=null;t.interimChampionName='';t.interimDefenses=0;
+ }
+ t[holder]=w.id;
+ if(interim){
+  t.interimChampionName=w.name;t.interimDefenses=defence?(Number(t.interimDefenses)||0)+1:0;
+ }else{
+  t.championName=w.name;t.defenses=defence?(Number(t.defenses)||0)+1:0;
+  if(!defence)t.reignStart=date;
+  t.lastDefence=date;t.status='active';
+ }
+ const description=w.name+(defence?' defended':' won')+' the '+(interim?'interim ':'')+'title against '+l.name;
+ t.history??=[];
+ if(!t.history.some(h=>h.date===date&&h.description===description))t.history.push({date,description,eventId:e.id,winnerId:w.id});
+ if(!repair&&typeof socialPost==='function')socialPost('News','Championship result',description+'.',{key:'title-result-'+e.id+'-'+key+'-'+w.id});
+}
+function recoverBeltResults(){
+ if(state.beltResultsVersion)return;
+ const seen=new Set();
+ for(const e of [...state.events].sort((a,b)=>eventDate(b).localeCompare(eventDate(a)))){
+  for(const b of e.bouts){
+   if(!b.title||!b.result||!b.review?.winnerId)continue;
+   const w=eventDayFighter(b.review.winnerId),l=eventDayFighter([b.aid,b.bid].find(id=>String(id)!==String(b.review.winnerId)));
+   if(!w||!l||![b.aid,b.bid].some(id=>String(id)===String(w.id)))continue;
+   const k=championshipKey(eventPromotion(e),w.gender||'Male',b.weightClass||b.eventDayCorners?.[w.id]?.division||w.division)+'|'+(b.titleType||'undisputed');
+   if(seen.has(k))continue;
+   seen.add(k);
+   applyBeltResult(e,b,w,l,true);
+  }
+ }
+ state.beltResultsVersion=1;
+}
 function runEvent(mode='instant',preparedFight=null){
  const e=eventSelected();
  if(!e||e.done||eventDate(e)>state.date)return;
@@ -991,11 +1037,12 @@ function runEvent(mode='instant',preparedFight=null){
  if(!e.started){if(e.bouts.length>15||!e.finalised||!e.tickets||changedCard(e))return alert('Publish the finalised card and any outstanding changes first.');if(!e.bouts.length)return alert('Add at least one fight before starting the event.');e.started=true;e.nextFightIndex=e.bouts.length-1;e.results=[];e.pursesPaid=0;e.finishers=[];e.bestFightScore=-1;eventDayStartSnapshot(e);e.reviewPreHype=e.eventDaySnapshot.hype;save();render();return}
  if(!['instant','commentary'].includes(mode))return alert('3D simulation is not available yet.');
  const b=e.bouts[e.nextFightIndex];if(!b)return;
- const a=state.fighters.find(f=>f.id===b.aid),c=state.fighters.find(f=>f.id===b.bid);if(!a||!c)return alert('Missing fighter in card.');const fight=preparedFight||simulateFightRounds(a,c,b.rounds);const w=fight.winner,l=fight.loser,method=fight.method;const reviewPre=reviewContext(e,b,a,c);const damage=Math.min(100,fight.damage[l.id]);const winDamage=Math.min(100,fight.damage[w.id]);b.roundResults=fight.rounds;b.actionEvents=mode==='commentary'?(fight.actionEvents||buildFightActionStream(a,c,fight)):[];b.fightStatistics={overall:liveFightStats(fight.actionEvents||[],[a.id,c.id]),rounds:Object.fromEntries(fight.rounds.map(r=>[r.round,liveFightStats(fight.actionEvents||[],[a.id,c.id],r.round)]))};b.scorecards=fight.judgeCards||fight.scores;b.rulesetId=fight.rulesetId||mmaRulesForPromotion(a.promotion).id;b.finishRound=fight.finishRound;b.simulationMode=mode;b.commentary=b.actionEvents.length?b.actionEvents.map(x=>'R'+x.round+' '+Math.floor(x.clock/60)+':'+String(x.clock%60).padStart(2,'0')+' '+x.text):[];if(b.permanentMoveId!=null){const moving=[a,c].find(f=>f.id===b.permanentMoveId);if(moving&&eligibleFightDivision(a,c)&&[a.division,c.division].includes(b.weightClass)){moving.division=b.weightClass;moving.pendingDivisionDebut=null;}}recordRankingResult(w,l,method,false);w.wins++;l.losses++;changeFighterMorale(w,Math.min(14,7+Math.min(5,Number(w.winStreak)||0)), 'Fight victory');const previousLosses=Number(l.lossStreak)||0;
+ const a=state.fighters.find(f=>f.id===b.aid),c=state.fighters.find(f=>f.id===b.bid);if(!a||!c)return alert('Missing fighter in card.');const fight=preparedFight||simulateFightRounds(a,c,b.rounds);const w=fight.winner,l=fight.loser,method=fight.method;const reviewPre=reviewContext(e,b,a,c);const damage=Math.min(100,fight.damage[l.id]);const winDamage=Math.min(100,fight.damage[w.id]);b.roundResults=fight.rounds;b.actionEvents=mode==='commentary'?(fight.actionEvents||buildFightActionStream(a,c,fight)):[];b.fightStatistics={overall:liveFightStats(fight.actionEvents||[],[a.id,c.id]),rounds:Object.fromEntries(fight.rounds.map(r=>[r.round,liveFightStats(fight.actionEvents||[],[a.id,c.id],r.round)]))};b.scorecards=fight.judgeCards||fight.scores;b.rulesetId=fight.rulesetId||mmaRulesForPromotion(a.promotion).id;b.finishRound=fight.finishRound;b.simulationMode=mode;b.commentary=b.actionEvents.length?b.actionEvents.map(x=>'R'+x.round+' '+Math.floor(x.clock/60)+':'+String(x.clock%60).padStart(2,'0')+' '+x.text):[];if(b.permanentMoveId!=null){const moving=[a,c].find(f=>f.id===b.permanentMoveId);if(moving&&eligibleFightDivision(a,c)&&[a.division,c.division].includes(b.weightClass)){moving.division=b.weightClass;moving.pendingDivisionDebut=null;}}const priorRanks=rankingSnapshot();
+ applyBeltResult(e,b,w,l);recordRankingResult(w,l,method,false,priorRanks);w.wins++;l.losses++;changeFighterMorale(w,Math.min(14,7+Math.min(5,Number(w.winStreak)||0)), 'Fight victory');const previousLosses=Number(l.lossStreak)||0;
  const persistence=Number(ensureFighterPersonality(l)&&l.hiddenPersonalityFactors.persistence);
  const streakSensitivity=persistence>=80?.35:persistence>=60?.65:persistence>=40?1:persistence>=20?1.3:1.6;
  const streakPenalty=Math.min(3,previousLosses*.75)*streakSensitivity;
- changeFighterMorale(l,-(4+streakPenalty),previousLosses?'Fight defeat — losing streak':'Fight defeat');w.winStreak=(Number(w.winStreak)||0)+1;w.lossStreak=0;l.lossStreak=(Number(l.lossStreak)||0)+1;l.winStreak=0;fighterPostLossBreak(l);const winGrowth=updateFighterDevelopment(w,true,method,winDamage,l),lossGrowth=updateFighterDevelopment(l,false,method,damage,w);b.damage=damage;b.potentialChanges={[w.id]:winGrowth,[l.id]:lossGrowth};const review=createFightReview(e,b,a,c,fight,reviewPre);e.reviewBoutIndex=e.nextFightIndex;e.eventDaySelected=e.nextFightIndex;e.eventDayExpanded=null;e.eventDayPane='card';if(typeof increaseRivalry==='function'){if(typeof resolveFightRivalry==='function')resolveFightRivalry(a,c,method,fight.officialDecision||method);else increaseRivalry(a,c,method.includes('Decision')?13:8,'Fight result');if(typeof socialPost==='function'){socialPost('Fans',w.name+' defeats '+l.name,(review?review.fanReaction+' fan reaction: '+reviewDescription(review):'Fans react to '+w.name+' winning by '+method+' at '+e.name+'.'),{key:'result-'+e.id+'-'+w.id+'-'+l.id,eventPrestige:e.eventDaySnapshot?.eventPrestige});if(!method.includes('Decision'))socialPost('News','Finish at '+e.name,w.name+' defeats '+l.name+' by '+method+'.',{key:'finish-'+e.id+'-'+w.id});const personality=typeof ensureFighterPersonality==='function'?ensureFighterPersonality(w):null;const competitive=Number(w.hiddenPersonalityFactors?.competitiveness??50);if(competitive>60||w.popularity>65)socialPost('Fighters',w.name+' reacts',competitive>70?'I wanted this challenge and delivered. Ready for whoever is next.':'Grateful for the opportunity. On to the next fight.',{key:'fighter-reaction-'+e.id+'-'+w.id});if(l.popularity>65&&Number(l.hiddenPersonalityFactors?.competitiveness??50)>70)socialPost('Fighters',l.name+' responds','I will learn from this result and come back stronger.',{key:'fighter-reaction-'+e.id+'-'+l.id})}}if(b.title&&typeof championshipKey==='function'){const k=championshipKey(e.promotion||state.player,w.gender||'Male',b.weightClass||w.division);state.championships??={};const t=state.championships[k]??={promotion:state.player,gender:w.gender||'Male',division:b.weightClass||w.division,status:'vacant',defenses:0};t.history??=[];const interim=b.titleType==='interim';const old=interim?t.interimChampionId:t.championId;if(!interim&&t.interimChampionId&&[a.id,c.id].includes(t.interimChampionId)&&[a.id,c.id].includes(t.championId)){t.interimChampionId=null;t.interimChampionName=''}if(interim){t.interimChampionId=w.id;t.interimChampionName=w.name;t.interimDefenses=old===w.id?(Number(t.interimDefenses)||0)+1:0}else if(old===w.id)t.defenses=(Number(t.defenses)||0)+1;else{t.championId=w.id;t.championName=w.name;t.defenses=0;t.reignStart=state.date}if(!interim){t.lastDefence=state.date;t.status='active'}t.history.push({date:state.date,description:w.name+(old===w.id?' defended':' won')+' the '+(interim?'interim ':'')+'title against '+l.name});if(typeof socialPost==='function')socialPost('News','Championship result',w.name+' '+(old===w.id?'defends':'wins')+' the '+t.division+' title.',{key:'title-result-'+e.id+'-'+k+'-'+w.id})}b.result=w.name+' defeats '+l.name+' by '+method+' (round '+fight.finishRound+(method.includes('Decision')?', '+fight.scores[w.id]+'-'+fight.scores[l.id]:'')+')';e.results.push(b.result);const score=review?.score??-1;if(score>(e.bestFightScore??-1)||review&&e.bestFightScore>100){e.bestFightScore=score;e.bestFight=a.name+' vs '+c.name}if(!method.includes('Decision')){e.finishers=e.finishers||[];e.finishers.push(w.name)}for(const f of [a,c]){const contract=state.contracts.find(x=>x.id===f.id);if(contract){e.pursesPaid=(e.pursesPaid||0)+contract.show+Number(b.extraFightGuarantees?.[f.id]||0)+(f===w?contract.win:0);contract.fights=Math.max(0,contract.fights-1)}f.unavailableUntil=[f.unavailableUntil||'',addDays(state.date,method.includes('Decision')?21:35)].sort().pop()}
+ changeFighterMorale(l,-(4+streakPenalty),previousLosses?'Fight defeat — losing streak':'Fight defeat');w.winStreak=(Number(w.winStreak)||0)+1;w.lossStreak=0;l.lossStreak=(Number(l.lossStreak)||0)+1;l.winStreak=0;fighterPostLossBreak(l);const winGrowth=updateFighterDevelopment(w,true,method,winDamage,l),lossGrowth=updateFighterDevelopment(l,false,method,damage,w);b.damage=damage;b.potentialChanges={[w.id]:winGrowth,[l.id]:lossGrowth};const review=createFightReview(e,b,a,c,fight,reviewPre);e.reviewBoutIndex=e.nextFightIndex;e.eventDaySelected=e.nextFightIndex;e.eventDayExpanded=null;e.eventDayPane='card';if(typeof increaseRivalry==='function'){if(typeof resolveFightRivalry==='function')resolveFightRivalry(a,c,method,fight.officialDecision||method);else increaseRivalry(a,c,method.includes('Decision')?13:8,'Fight result');if(typeof socialPost==='function'){socialPost('Fans',w.name+' defeats '+l.name,(review?review.fanReaction+' fan reaction: '+reviewDescription(review):'Fans react to '+w.name+' winning by '+method+' at '+e.name+'.'),{key:'result-'+e.id+'-'+w.id+'-'+l.id,eventPrestige:e.eventDaySnapshot?.eventPrestige});if(!method.includes('Decision'))socialPost('News','Finish at '+e.name,w.name+' defeats '+l.name+' by '+method+'.',{key:'finish-'+e.id+'-'+w.id});const personality=typeof ensureFighterPersonality==='function'?ensureFighterPersonality(w):null;const competitive=Number(w.hiddenPersonalityFactors?.competitiveness??50);if(competitive>60||w.popularity>65)socialPost('Fighters',w.name+' reacts',competitive>70?'I wanted this challenge and delivered. Ready for whoever is next.':'Grateful for the opportunity. On to the next fight.',{key:'fighter-reaction-'+e.id+'-'+w.id});if(l.popularity>65&&Number(l.hiddenPersonalityFactors?.competitiveness??50)>70)socialPost('Fighters',l.name+' responds','I will learn from this result and come back stronger.',{key:'fighter-reaction-'+e.id+'-'+l.id})}}b.result=w.name+' defeats '+l.name+' by '+method+' (round '+fight.finishRound+(method.includes('Decision')?', '+fight.scores[w.id]+'-'+fight.scores[l.id]:'')+')';e.results.push(b.result);const score=review?.score??-1;if(score>(e.bestFightScore??-1)||review&&e.bestFightScore>100){e.bestFightScore=score;e.bestFight=a.name+' vs '+c.name}if(!method.includes('Decision')){e.finishers=e.finishers||[];e.finishers.push(w.name)}for(const f of [a,c]){const contract=state.contracts.find(x=>x.id===f.id);if(contract){e.pursesPaid=(e.pursesPaid||0)+contract.show+Number(b.extraFightGuarantees?.[f.id]||0)+(f===w?contract.win:0);contract.fights=Math.max(0,contract.fights-1)}f.unavailableUntil=[f.unavailableUntil||'',addDays(state.date,method.includes('Decision')?21:35)].sort().pop()}
  const crowd=eventCrowd(e),lastCrowd=crowd?.timeline.at(-1);
  if(lastCrowd?.bout===b&&Math.abs(lastCrowd.change)>=5&&typeof socialPost==='function')socialPost('Fans',lastCrowd.change>0?'Crowd erupts after '+eventBoutName(b):'Crowd energy fades at '+e.name,lastCrowd.change>0?'The audience is responding to the action.':'The audience is waiting for a more exciting matchup.',{key:'crowd-'+e.id+'-'+e.nextFightIndex});
  e.nextFightIndex--;
@@ -1008,7 +1055,7 @@ function runEvent(mode='instant',preparedFight=null){
  }
  save();render();
 }
-function migrateEvents(){if(state){state.events.forEach(eventNormalize)}}
+function migrateEvents(){if(state){state.events.forEach(eventNormalize);recoverBeltResults()}}
 migrateEvents();save();const baseBind=bind;bind=function(){baseBind();if(tab!=='Events'||state?.eventScreen!=='edit')plannerUndo=null;if(tab==='Events'){bindEventManager();const e=eventSelected();if(state.eventScreen==='edit'&&e&&!e.done&&!e.started)bindPlanner(e)}};
 if(typeof s2Record==='function'){const originalReviewSocialRecord=s2Record;s2Record=function(p,options){originalReviewSocialRecord(p,options);reviewSocialGrowth(p)}}
 
@@ -1017,8 +1064,7 @@ if(typeof s2Record==='function'){const originalReviewSocialRecord=s2Record;s2Rec
 function eventDayFighter(id){return state.fighters.find(f=>String(f.id)===String(id))}
 function eventDayCornerSnapshot(f){
  if(!f)return null;
- const title=Object.values(state.championships||{}).find(t=>t.promotion===f.promotion&&t.gender===(f.gender||'Male')&&t.division===f.division&&(String(t.championId)===String(f.id)||String(t.interimChampionId)===String(f.id)));
- return {name:f.name,nationality:f.nationality,record:(f.wins||0)+'–'+(f.losses||0)+((f.draws||0)?'–'+f.draws:''),rank:title?(String(title.championId)===String(f.id)?'Champion':'Interim champion'):fighterCardRanking(f),division:f.division,ability:Number(f.skill)||0,popularity:Number(f.popularity)||0,trainingSessions:Array.isArray(f.gymSessions)?f.gymSessions.filter(x=>x.date>=addDays(state.date,-14)&&x.date<=state.date).length:null};
+ return {name:f.name,nationality:f.nationality,record:(f.wins||0)+'–'+(f.losses||0)+((f.draws||0)?'–'+f.draws:''),rank:fighterCardRanking(f),division:f.division,ability:Number(f.skill)||0,popularity:Number(f.popularity)||0,trainingSessions:Array.isArray(f.gymSessions)?f.gymSessions.filter(x=>x.date>=addDays(state.date,-14)&&x.date<=state.date).length:null};
 }
 // Corner order is a presentation rule shared by booking, commentary and reviews.
 // Keep aid/bid intact: contracts, negotiation offers and judge cards use that order.
