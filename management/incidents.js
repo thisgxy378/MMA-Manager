@@ -41,6 +41,8 @@ function incidentWorldTick(){
    for(const e of affected){
      e.injuryWithdrawals=e.injuryWithdrawals||[];
      if(!e.injuryWithdrawals.some(x=>x.fighterId===f.id))e.injuryWithdrawals.push({fighterId:f.id,date:state.date,until,resolved:false});
+     const bookedBout=e.bouts.find(b=>[b.aid,b.bid].includes(f.id));
+     if(typeof activateReserve==='function'&&activateReserve(e,bookedBout,f.id))continue;
      if(typeof socialPost==='function'&&incidentRandom('volunteer-'+incident.id+'-'+e.id)>.58){
        const bout=(e.bouts||[]).find(b=>b.aid===f.id||b.bid===f.id);
        const remaining=state.fighters.find(x=>x.id===(bout?.aid===f.id?bout?.bid:bout?.aid));

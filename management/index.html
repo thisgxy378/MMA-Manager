@@ -72,7 +72,19 @@ input::placeholder,textarea::placeholder{ text-transform:capitalize; }
 .pc-item{display:flex;align-items:center;gap:7px;font-size:13px;margin:10px 0}.pc-item span{flex:1}.pc-item button{padding:4px 7px}
 .pc-day label{display:block;margin-top:12px}.pc-day details{font-size:13px;line-height:1.6}
 @media(max-width:940px){#promo-calendar{grid-template-columns:1fr}}
-</style></head><body><div id="root"></div><script src="gym-system.js?v=gym-network-1"></script><script>
+ 
+.camp-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.camp-person{background:#0c1724;padding:10px 13px;border-left:3px solid #d76065;border-radius:6px}
+.camp-pair .camp-person+div{border-color:#5894df}
+.camp-meter{display:flex;align-items:center;gap:12px;font-size:12px;margin:7px 0;color:#becfe1}
+.camp-meter>span:first-child{min-width:55px}
+.camp-track{height:7px;flex:1;border-radius:7px;background:#324555;overflow:hidden}
+.camp-track i{display:block;height:100%;border-radius:7px}
+.backup-box{display:block;padding:12px;border:1px solid #675333;border-radius:8px;margin:12px 0}
+.backup-box summary{cursor:pointer;color:#efbf65;font-weight:bold}
+.backup-box .camp-person{border-color:#efbf65}
+@media(max-width:700px){.camp-pair{grid-template-columns:1fr}}
+</style></head><body><div id="root"></div><script src="gym-system.js?v=camp12"></script><script>
 const PROMOS={UFC:{budget:18000000,prestige:96,desc:'Global leader · high expectations'},PFL:{budget:8000000,prestige:75,desc:'International challenger · build momentum'},ONE:{budget:10500000,prestige:82,desc:'Asian powerhouse · develop regional stars'},RIZIN:{budget:6500000,prestige:77,desc:'Japanese powerhouse · distinctive events'}};
 const REGION=['Eternal MMA','Streetbeefs','Cage Warriors','LFA','OKTAGON MMA','KSW','BRAVE CF'];
 const names=['Noah Mercer','Kai Bennett','Rafael Costa','Tane Ropata','Marcus Vale','Eli Navarro','Luca Moretti','Jin Park','Oliver Price','Darius Cole','Mateo Silva','Finn O’Connor','Hiro Tanaka','Samir Haddad','Tobias Grant','Leo Andrade','Mason Brooks','Aiden Quinn','Arman Sato','Isaac Okafor','Kieran Moss','Andre Velez','Felix Ward','Niko Petrov','Jasper King','Tariq Rahman','Benji Clarke','Yuto Mori'];
@@ -87,7 +99,7 @@ function divisionSteps(f){return DIVISIONS_BY_GENDER[f.gender||'Male']||DIVISION
 function eligibleFightDivision(a,b){if(!a||!b||(a.gender||'Male')!==(b.gender||'Male'))return false;const ds=divisionSteps(a),x=ds.indexOf(a.division),y=ds.indexOf(b.division);return x>=0&&y>=0&&Math.abs(x-y)<=1}
 function sameFightDivision(a,b){return eligibleFightDivision(a,b)}
 function changeFighterDivision(id,newDivision){
- const f=state.fighters.find(x=>x.id===Number(id));if(!f||f.promotion!==state.player||holderLabel(f))return false;
+ const f=state.fighters.find(x=>x.id===Number(id));if(!f||f.promotion!==state.player||holderLabel(f)||fighterHasBooking(f))return false;
  const ds=divisionSteps(f),from=ds.indexOf(f.division),to=ds.indexOf(newDivision);
  if(from<0||to<0||Math.abs(from-to)!==1)return false;
  if(state.events.some(e=>!e.done&&((e.bouts||[]).some(b=>b.aid===f.id||b.bid===f.id)||e.aid===f.id||e.bid===f.id)))return false;
@@ -456,10 +468,10 @@ function personalityDescription(category,value){
 }
 function gymWeeklyDevelopment(f){gymDevelopmentWeek(f);gymReviewTransfer(f)}
 
-function fighterHasBooking(f){return state.events.some(e=>!e.done&&(e.aid===f.id||e.bid===f.id||(e.bouts||[]).some(b=>b.aid===f.id||b.bid===f.id)))}
+function fighterHasBooking(f){return state.events.some(e=>!e.done&&(e.camps?.[f.id]?.active||e.acceptedHold?.fighterId===f.id||e.aid===f.id||e.bid===f.id||(e.bouts||[]).some(b=>b.aid===f.id||b.bid===f.id)))}
 function ensureInbox(){if(!Array.isArray(state.inbox))state.inbox=[];return state.inbox}
 function sendInboxMessage(data){const inbox=ensureInbox();if(data.key&&inbox.some(m=>m.key===data.key))return;inbox.unshift({id:'msg-'+Date.now()+'-'+Math.floor(Math.random()*100000),date:state.date,read:false,status:data.actions?'Pending':'Information',...data});if(inbox.length>250)inbox.length=250}
-function inboxView(){const all=ensureInbox();all.forEach(m=>{if(m.read&&!(m.status==='Pending'&&Array.isArray(m.actions)&&m.actions.length))m.archived=true});const archived=!!state.showArchivedInbox;const messages=all.filter(m=>archived?m.archived:!m.archived);return '<section class="panel"><h2>Inbox <span class="pill">'+all.filter(m=>!m.read&&!m.archived).length+' unread</span></h2><p class="muted">Messages requiring action remain in your inbox. Read messages with no outstanding actions are archived automatically.</p><button id="toggleInboxArchive">'+(archived?'Back to Inbox':'View Archive ('+all.filter(m=>m.archived).length+')')+'</button>'+(messages.length?messages.map(m=>'<div class="feed" style="margin-bottom:12px"><strong>'+esc(m.subject)+'</strong> <span class="muted">'+esc(m.date)+(m.read?'':' · Unread')+'</span><div class="muted">'+esc(m.sender||'Management')+' · '+esc(m.type||'Information')+'</div><p>'+esc(m.body)+'</p>'+(m.status==='Pending'&&m.actions?(m.fightOffer&&m.revising?'<div class="stack" style="margin:10px 0"><label>Fight date <select id="fight-date-'+esc(m.id)+'">'+eventWeekOptions(Math.max(1,weeksUntilSaturday(m.fightOffer.date||addDays(state.date,m.fightOffer.minimumNoticeDays||42))))+'</select></label><label>Extra fight guarantee ($) <input type="number" min="0" step="1000" id="fight-purse-'+esc(m.id)+'" value="'+Number(m.fightOffer.purses?.[m.fighterId]??m.fightOffer.requestedPurse??0)+'"></label><label>Opponent extra fight guarantee ($) <input type="number" min="0" step="1000" id="fight-opponent-purse-'+esc(m.id)+'" value="'+Number(m.fightOffer.purses?.[m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid]??state.contracts.find(c=>c.id===(m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid))?.fightGuarantee??0)+'"></label><label>Card position <select id="fight-slot-'+esc(m.id)+'">'+['Main Event','Co-Main Event','Main Card','Prelims','Early Prelims'].map(slot=>'<option value="'+esc(slot)+'"'+(slot===m.fightOffer.slot?' selected':'')+'>'+esc(slot)+'</option>').join('')+'</select></label><label>Opponent <select id="fight-opponent-'+esc(m.id)+'">'+state.fighters.filter(f=>f.promotion===state.player&&f.id!==m.fighterId&&eligibleFightDivision(f,state.fighters.find(x=>x.id===m.fighterId))).map(f=>'<option value="'+f.id+'"'+(f.id===(m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid)?' selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label></div>':'')+m.actions.map(a=>'<button data-inbox-reply="'+esc(m.id)+'" data-reply="'+esc(a.id)+'">'+esc(a.label)+'</button>').join(' '):'<span class="muted">'+esc(m.response||m.status)+'</span>')+'</div>').join(''):'<div class="empty">No messages yet.</div>')+'</section>'}
+function inboxView(){const all=ensureInbox();all.forEach(m=>{if(m.read&&!(m.status==='Pending'&&Array.isArray(m.actions)&&m.actions.length))m.archived=true});const archived=!!state.showArchivedInbox;const messages=all.filter(m=>archived?m.archived:!m.archived);return '<section class="panel"><h2>Inbox <span class="pill">'+all.filter(m=>!m.read&&!m.archived).length+' unread</span></h2><p class="muted">Messages requiring action remain in your inbox. Read messages with no outstanding actions are archived automatically.</p><button id="toggleInboxArchive">'+(archived?'Back to Inbox':'View Archive ('+all.filter(m=>m.archived).length+')')+'</button>'+(messages.length?messages.map(m=>'<div class="feed" style="margin-bottom:12px"><strong>'+esc(m.subject)+'</strong> <span class="muted">'+esc(m.date)+(m.read?'':' · Unread')+'</span><div class="muted">'+esc(m.sender||'Management')+' · '+esc(m.type||'Information')+'</div><p>'+esc(m.body)+'</p>'+(m.status==='Pending'&&m.actions?(m.fightOffer&&m.revising?'<div class="stack" style="margin:10px 0"><label>Fight date <select id="fight-date-'+esc(m.id)+'">'+offerDates(m.fightOffer)+'</select></label><label>Extra fight guarantee ($) <input type="number" min="0" step="1000" id="fight-purse-'+esc(m.id)+'" value="'+Number(m.fightOffer.purses?.[m.fighterId]??m.fightOffer.requestedPurse??0)+'"></label><label>Opponent extra fight guarantee ($) <input type="number" min="0" step="1000" id="fight-opponent-purse-'+esc(m.id)+'" value="'+Number(m.fightOffer.purses?.[m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid]??state.contracts.find(c=>c.id===(m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid))?.fightGuarantee??0)+'"></label><label>Card position <select id="fight-slot-'+esc(m.id)+'">'+['Main Event','Co-Main Event','Main Card','Prelims','Early Prelims'].map(slot=>'<option value="'+esc(slot)+'"'+(slot===m.fightOffer.slot?' selected':'')+'>'+esc(slot)+'</option>').join('')+'</select></label><label>Opponent <select id="fight-opponent-'+esc(m.id)+'">'+state.fighters.filter(f=>f.promotion===state.player&&f.id!==m.fighterId&&eligibleFightDivision(f,state.fighters.find(x=>x.id===m.fighterId))).map(f=>'<option value="'+f.id+'"'+(f.id===(m.fighterId===m.fightOffer.aid?m.fightOffer.bid:m.fightOffer.aid)?' selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label></div>':'')+m.actions.map(a=>'<button data-inbox-reply="'+esc(m.id)+'" data-reply="'+esc(a.id)+'">'+esc(a.label)+'</button>').join(' '):'<span class="muted">'+esc(m.response||m.status)+'</span>')+'</div>').join(''):'<div class="empty">No messages yet.</div>')+'</section>'}
 // Negotiation-only standing: carry sporting credibility across adjacent divisions.
 function negotiationRank(f,targetDivision){
  const gender=f.gender||'Male',rank=rankingPositions(f.promotion,gender,f.division).indexOf(f.id);
@@ -472,6 +484,16 @@ function negotiationRank(f,targetDivision){
  const score=rankingScore(f,false),position=ordered.filter(x=>rankingScore(x,false)>score).length;
  return position<15?Math.min(14,position+2):-1;
 }
+function offerDates(o){
+ const current=state.events.find(e=>String(e.id)===String(o.eventId));
+ const selected=o.date||current?.date;
+ const dates=new Set(bookingDates().map(d=>d.date));
+ for(const e of state.events)if(!bookingClosed(e)&&e.bouts.length<15)dates.add(eventDate(e));
+ return [...dates].sort().map(date=>{
+  const e=state.events.find(x=>eventDate(x)===date&&!x.done);
+  return '<option value="'+date+'"'+(selected===date?' selected':'')+(e&&(bookingClosed(e)||e.bouts.length>=15)?' disabled':'')+'>'+shortDate(date)+' · '+esc(e?.name||'New event')+' · '+noticeName(marketDays(date,state.date))+'</option>';
+ }).join('');
+}
 function evaluateFightOffer(f,opponent,terms){
  ensureFighterPersonality(f);
  const traits=f.hiddenPersonalityFactors||{},states=f.temporaryPersonalityStates||{};
@@ -480,13 +502,18 @@ function evaluateFightOffer(f,opponent,terms){
  const classes=divisionSteps(f),cutting=classes.indexOf(f.division)>classes.indexOf(terms.weightClass);
  const medical=f.trainingInjury&&f.trainingInjury.until>state.date?f.trainingInjury:null;
  if(medical?.severity==='Serious'&&medical.until>terms.date)return {status:'Rejected',reason:'Not medically cleared to compete.',request:'date',minimumDays:Math.ceil((Date.parse(medical.until)-Date.parse(state.date))/86400000)+1};
- const minimumDays=cutting?63:7;
- const preferredDays=cutting?63:Math.round(35+(100-motivation)*.08);
+ const minimumDays=cutting?63:2;
+ const preferredDays=campProfile(f).preferred;
+ const camp=terms.event?.camps?.[f.id],fitness=campFitness(f,camp);
+ const gym=gymById(f.gymCurrentId||f.gymLastAttendedId||f.gymId);
+ const travelling=gym?.country&&terms.event?.country&&gym.country!==terms.event.country;
+ if(days<=7&&!camp?.active&&(fitness<46||travelling&&days<=2))return {status:'Rejected',reason:'Unable to prepare or travel safely before weigh-in.',request:'date',minimumDays:preferredDays};
+
  const shortNotice=!cutting&&days<preferredDays;
  const shortNoticeScore=Math.max(0,Math.min(100,motivation*.35+competitiveness*.30+Number(traits.compromise??50)*.20+(100-Number(traits.negotiatingPower??50))*.15));
  const noticePressure=Math.max(0,(preferredDays-days)/preferredDays);
  const recentCamp=state.events.some(e=>e!==terms.event&&!e.done&&eventDate(e)>=state.date&&eventDate(e)<=terms.date&&(e.bouts||[]).some(b=>b.aid===f.id||b.bid===f.id));
- const readinessBonus=recentCamp?.12:0;
+ const readinessBonus=((recentCamp||camp?.active||camp?.physical>70) ? .12 : 0)+(fitness-60)/240-(days<=7&&travelling?.12:0)+Math.min(.14,Number(terms.purse||0)/Math.max(1,state.contracts.find(c=>c.id===f.id)?.show||10000)*.12);
  const injuryPenalty=medical?.severity==='Minor'?.20:0;
  const shortNoticeChance=Math.max(.02,Math.min(.94,(shortNoticeScore/100)*1.12-noticePressure*.42+readinessBonus-injuryPenalty));
  const shortNoticeRoll=(()=>{const key=[f.id,opponent.id,terms.date,terms.weightClass].join('|');let hash=2166136261;for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);return (hash>>>0)/4294967296})();
@@ -547,11 +574,11 @@ function respondInboxMessage(id,action){const m=ensureInbox().find(x=>x.id===id)
  if(offer.heldToken){
  const e=state.events.find(x=>String(x.id)===String(offer.eventId)),h=e?.acceptedHold;
  if(action==='fight-close'){m.status='Closed';m.response='Offer withdrawn. Accepted fighter remains reserved.';m.actions=[];save();render();return}
- if(!h||h.token!==offer.heldToken||e.done||e.started){m.status='Closed';m.response='This offer is no longer current.';m.actions=[];save();render();return}
+ if(!h||h.token!==offer.heldToken||bookingClosed(e)){m.status='Closed';m.response='This offer is no longer current.';m.actions=[];save();render();return}
  const a=state.fighters.find(f=>f.id===h.fighterId),b=state.fighters.find(f=>f.id===m.fighterId);
  if(!a||!b||!fighterAvailable(a,e)||!fighterAvailable(b,e)||e.bouts.some(x=>[x.aid,x.bid].some(id=>id===a.id||id===b.id)))return alert('A fighter is no longer available.');
  const mandatory=requireDefence(h,a,b);if(mandatory)return alert(mandatory);
- if(action==='fight-held-submit'){const date=saturdayAfterWeeks(document.getElementById('fight-date-'+m.id)?.value),slot=document.getElementById('fight-slot-'+m.id)?.value,opponentId=Number(document.getElementById('fight-opponent-'+m.id)?.value),purse=Number(document.getElementById('fight-purse-'+m.id)?.value),otherPurse=Number(document.getElementById('fight-opponent-purse-'+m.id)?.value);if(!date||date<addDays(state.date,7)||!slot||opponentId!==a.id||!Number.isFinite(purse)||purse<0||!Number.isFinite(otherPurse)||otherPurse<0)return alert('Check the revised terms and retain the original opponent.');const target=state.events.find(x=>!x.done&&eventDate(x)===date);if(target?.acceptedHold&&target!==e)return alert('The destination event already has a reserved fighter.');if(target&&['Main Event','Co-Main Event'].includes(slot)&&target.bouts.some(x=>x.slot===slot))return alert('Card position already occupied.');if(date!==h.date||slot!==h.slot||otherPurse!==0){delete e.acceptedHold;delete offer.heldToken;offer.agreed={};save();return respondInboxMessage(id,'fight-revise')}if(!Number.isFinite(purse))return;const result=evaluateFightOffer(b,a,{event:e,date:h.date,slot:h.slot,weightClass:h.weightClass,title:h.title,titleType:h.titleType,purse,attempts:offer.attempts||0});offer.request='purse';offer.requestedPurse=purse;m.revising=false;m.actions=[{id:'fight-accept',label:'Accept counteroffer'},{id:'fight-held-revise',label:'Make another offer'},{id:'fight-close',label:'Withdraw offer'}];return respondInboxMessage(id,'fight-accept')}
+ if(action==='fight-held-submit'){const date=document.getElementById('fight-date-'+m.id)?.value,slot=document.getElementById('fight-slot-'+m.id)?.value,opponentId=Number(document.getElementById('fight-opponent-'+m.id)?.value),purse=Number(document.getElementById('fight-purse-'+m.id)?.value),otherPurse=Number(document.getElementById('fight-opponent-purse-'+m.id)?.value);if(!date||date<addDays(state.date,2)||!slot||opponentId!==a.id||!Number.isFinite(purse)||purse<0||!Number.isFinite(otherPurse)||otherPurse<0)return alert('Check the revised terms and retain the original opponent.');const target=state.events.find(x=>!x.done&&eventDate(x)===date);if(target?.acceptedHold&&target!==e)return alert('The destination event already has a reserved fighter.');if(target&&['Main Event','Co-Main Event'].includes(slot)&&target.bouts.some(x=>x.slot===slot))return alert('Card position already occupied.');if(date!==h.date||slot!==h.slot||otherPurse!==0){delete e.acceptedHold;delete offer.heldToken;offer.agreed={};save();return respondInboxMessage(id,'fight-revise')}if(!Number.isFinite(purse))return;const result=evaluateFightOffer(b,a,{event:e,date:h.date,slot:h.slot,weightClass:h.weightClass,title:h.title,titleType:h.titleType,purse,attempts:offer.attempts||0});offer.request='purse';offer.requestedPurse=purse;m.revising=false;m.actions=[{id:'fight-accept',label:'Accept counteroffer'},{id:'fight-held-revise',label:'Make another offer'},{id:'fight-close',label:'Withdraw offer'}];return respondInboxMessage(id,'fight-accept')}
  if(!['fight-accept','fight-held-revise'].includes(action))return;
  if(action==='fight-held-revise'||(action==='fight-accept'&&['date','position'].includes(offer.request))){
  const date=action==='fight-accept'&&offer.request==='date'?saturdayAfterWeeks(Math.max(1,Math.ceil((offer.minimumNoticeDays||42)/7))):h.date;
@@ -567,25 +594,28 @@ function respondInboxMessage(id,action){const m=ensureInbox().find(x=>x.id===id)
  offer.attempts=(offer.attempts||0)+1;
  if(result.status!=='Accepted'){offer.request=result.request;offer.requestedPurse=result.requestedPurse;m.response=result.status+' — '+result.reason;m.body+='\nRevised offer: '+money(purse)+' — '+result.status+'. '+result.reason;if(result.status==='Rejected')m.actions=[{id:'fight-close',label:'Close negotiations'}];save();render();return}
  if(e.bouts.length>=15)return alert('Maximum of 15 fights.');
- e.bouts.push({aid:a.id,bid:b.id,slot:h.slot,rounds:h.rounds,title:h.title,titleType:h.titleType,weightClass:h.weightClass,permanentMoveId:offer.permanentMoveId,extraFightGuarantees:{[a.id]:0,[b.id]:purse}});delete e.acceptedHold;sortEventBouts(e);m.status='Resolved';m.actions=[];m.response='Both fighters accepted. Fight confirmed for '+e.name+'.';save();render();return;
+ e.bouts.push({aid:a.id,bid:b.id,acceptedOn:{[a.id]:h.acceptedOn||state.date,[b.id]:state.date},slot:h.slot,rounds:h.rounds,title:h.title,titleType:h.titleType,weightClass:h.weightClass,permanentMoveId:offer.permanentMoveId,extraFightGuarantees:{[a.id]:0,[b.id]:purse}});delete e.acceptedHold;sortEventBouts(e);syncCamps(e);m.status='Resolved';m.actions=[];m.response='Both fighters accepted. Fight confirmed for '+e.name+'.';save();render();return;
  }
- if(action==='fight-close'){m.status='Closed';m.response='Offer withdrawn.';m.read=true;save();render();return}
+ if(action==='fight-close'){m.status='Closed';m.response='Offer withdrawn.';m.read=true;state.events.forEach(syncCamps);save();render();return}
  if(action==='fight-revise'&&!m.revising){m.revising=true;m.actions=[{id:'fight-revise',label:'Submit revised offer'},{id:'fight-close',label:'Withdraw offer'}];save();render();return}
  if(!['fight-revise','fight-accept'].includes(action))return;
  const e=state.events.find(x=>String(x.id)===String(offer.eventId)),fighter=state.fighters.find(x=>x.id===m.fighterId);
  if(!e||e.done||!fighter)return alert('This offer is no longer available.');
  const originalOpponent=state.fighters.find(x=>x.id===(fighter.id===offer.aid?offer.bid:offer.aid));
  const opponent=action==='fight-accept'?originalOpponent:state.fighters.find(x=>x.id===Number(document.getElementById('fight-opponent-'+m.id)?.value));
- const date=action==='fight-accept'?(offer.request==='date'?saturdayAfterWeeks(Math.max(1,Math.ceil((offer.minimumNoticeDays||42)/7))):saturdayFromDate(offer.date||e.date)):saturdayAfterWeeks(document.getElementById('fight-date-'+m.id)?.value);
+ const date=action==='fight-accept'?(offer.request==='date'?saturdayAfterWeeks(Math.max(1,Math.ceil((offer.minimumNoticeDays||42)/7))):saturdayFromDate(offer.date||e.date)):document.getElementById('fight-date-'+m.id)?.value;
  const purse=action==='fight-accept'?(offer.demands?.[fighter.id]?.request==='purse'?offer.demands[fighter.id].requestedPurse:offer.request==='purse'&&!offer.demands?offer.requestedPurse:(offer.purses?.[fighter.id]??offer.basePurse)):Number(document.getElementById('fight-purse-'+m.id)?.value);
  const opponentPurse=action==='fight-accept'?Number(offer.demands?.[opponent?.id]?.requestedPurse??offer.purses?.[opponent?.id]??0):Number(document.getElementById('fight-opponent-purse-'+m.id)?.value);
  if(!Number.isFinite(opponentPurse)||opponentPurse<0)return alert('Enter a valid opponent guaranteed purse.');
  const slot=action==='fight-accept'&&offer.request==='position'?'Co-Main Event':action==='fight-accept'?offer.slot:document.getElementById('fight-slot-'+m.id)?.value;
  if(!opponent||!eligibleFightDivision(fighter,opponent)||opponent.id===fighter.id)return alert('Select an eligible opponent in the same or adjacent weight division.');
- if(!date||date<addDays(state.date,7))return alert('Select a date at least 7 days from today.');
+ if(!date||date<addDays(state.date,2))return alert('Bookings close at the official weigh-in.');
  if(!Number.isFinite(purse)||purse<0)return alert('Enter a valid guaranteed purse.');
  const existingEvent=state.events.find(x=>!x.done&&(x.date||x.day)===date);
  const targetEvent=existingEvent||null;
+ if(!targetEvent&&!bookingDates().some(d=>d.date===date))return alert('Short-notice fights require an existing event. New events must be 6–16 weeks away.');
+ if(targetEvent&&bookingClosed(targetEvent))return alert('Bookings are closed.');
+ if([fighter,opponent].some(f=>fighterIssue(f,targetEvent||{date},date)||targetEvent?.acceptedHold?.fighterId===f.id||(targetEvent&&campOffer(targetEvent,f.id)&&!offer.agreed?.[f.id])))return alert('A fighter is already reserved or unavailable.');
  if(state.events.some(x=>!x.done&&x.bouts?.some(b=>[b.aid,b.bid].some(id=>id===fighter.id||id===opponent.id))))return alert('One of these fighters is already booked for another fight.');
  if(targetEvent&&(targetEvent.started||targetEvent.bouts.length>=15))return alert('Event started or at the 15-fight limit.');
  if(targetEvent&&['Main Event','Co-Main Event'].includes(slot)&&targetEvent.bouts.some(x=>x.slot===slot))return alert('That card position is already occupied on '+targetEvent.name+'.');
@@ -596,7 +626,7 @@ function respondInboxMessage(id,action){const m=ensureInbox().find(x=>x.id===id)
  if(![fighter.division,opponent.division].includes(weightClass))return alert('The proposed weight class is not valid for these fighters.');
  const days=Math.round((Date.parse(date)-Date.parse(state.date))/86400000);
  const cutsWeight=f=>{const ds=divisionSteps(f);return ds.indexOf(f.division)>ds.indexOf(weightClass)};
- const minimumDays=f=>cutsWeight(f)?63:7;
+ const minimumDays=f=>cutsWeight(f)?63:2;
  const agreed=offer.agreed||{};
  const unchanged=f=>{const a=agreed[f.id];return a&&String(a.opponentId)===String(f.id===fighter.id?opponent.id:fighter.id)&&a.date===date&&a.slot===slot&&a.weightClass===weightClass};
  const purseFor=f=>f.id===fighter.id?purse:opponentPurse;
@@ -605,7 +635,7 @@ function respondInboxMessage(id,action){const m=ensureInbox().find(x=>x.id===id)
  const allAccepted=responses.every(x=>x.status==='Accepted');
  offer.demands=Object.fromEntries(responses.filter(x=>x.status!=='Accepted').map(x=>[x.fighter.id,{status:x.status,request:x.request,requestedPurse:x.requestedPurse,minimumDays:x.minimumDays,reason:x.reason}]));
  offer.agreed=offer.agreed||{};
- responses.forEach(x=>{if(x.status==='Accepted')offer.agreed[x.fighter.id]={opponentId:x.fighter.id===fighter.id?opponent.id:fighter.id,date,slot,weightClass,purse:purseFor(x.fighter)};else delete offer.agreed[x.fighter.id]});
+ responses.forEach(x=>{if(x.status==='Accepted')offer.agreed[x.fighter.id]={acceptedOn:unchanged(x.fighter)?agreed[x.fighter.id].acceptedOn||state.date:state.date,opponentId:x.fighter.id===fighter.id?opponent.id:fighter.id,date,slot,weightClass,purse:purseFor(x.fighter)};else delete offer.agreed[x.fighter.id]});
  const lowball=responses.some(x=>x.status!=='Accepted'&&purseFor(x.fighter)<x.requestedPurse*.75);
  offer.lowballCount=(offer.lowballCount||0)+(lowball?1:0);
  offer.attempts=(offer.attempts||0)+1;
@@ -619,16 +649,16 @@ function respondInboxMessage(id,action){const m=ensureInbox().find(x=>x.id===id)
   m.fightOffer.slot=slot;
   m.fightOffer.date=date;
   m.fightOffer.purses={...Object.fromEntries(responses.map(x=>[x.fighter.id,purseFor(x.fighter)]))};
-  m.fightOffer.aid=fighter.id;m.fightOffer.bid=opponent.id;
+  m.fightOffer.aid=fighter.id;m.fightOffer.bid=opponent.id;if(targetEvent){offer.eventId=targetEvent.id;syncCamps(targetEvent)}
   save();render();return
  }
  let destination=targetEvent;
  if(!destination){
-  destination=eventNormalize({...e,id:'event-'+Date.now()+'-'+Math.floor(Math.random()*100000),name:state.player+' Fight Night '+date,date,done:false,bouts:[],results:[],hype:0});
+  destination=eventNormalize({promotion:state.player,type:'Fight Night',id:'event-'+Date.now()+'-'+Math.floor(Math.random()*100000),name:state.player+' Fight Night '+date,date,done:false,bouts:[],results:[],hype:0});
   state.events.push(destination);
  }
- destination.bouts.push({aid:fighter.id,bid:opponent.id,slot,rounds:offer.rounds,title:!!offer.title,titleType:offer.titleType,weightClass,permanentMoveId:opponent.id===originalOpponent?.id?offer.permanentMoveId:null,extraFightGuarantees:{[fighter.id]:purse,[opponent.id]:purseFor(opponent)}});
- sortEventBouts(destination);
+ destination.bouts.push({aid:fighter.id,bid:opponent.id,acceptedOn:{[fighter.id]:offer.agreed[fighter.id].acceptedOn,[opponent.id]:offer.agreed[opponent.id].acceptedOn},slot,rounds:offer.rounds,title:!!offer.title,titleType:offer.titleType,weightClass,permanentMoveId:opponent.id===originalOpponent?.id?offer.permanentMoveId:null,extraFightGuarantees:{[fighter.id]:purse,[opponent.id]:purseFor(opponent)}});
+ sortEventBouts(destination);syncCamps(destination);
  m.status='Resolved';m.read=true;m.revising=false;m.actions=null;m.response='Both fighters accepted. Fight booked on '+destination.name+' for '+date+'.';
  ensureInbox().filter(x=>x!==m&&x.status==='Pending'&&x.fightOffer&&String(x.fightOffer.eventId)===String(e.id)&&[x.fightOffer.aid,x.fightOffer.bid].some(id=>id===fighter.id||id===opponent.id)).forEach(x=>{x.status='Closed';x.response='Matchup superseded by a confirmed booking.'});
  save();render();return
@@ -1503,10 +1533,10 @@ function bind(){if(typeof careerRosterBind==='function')careerRosterBind();if(ty
 function advance(days=1){plannerUndo=null;if(state.events.some(e=>!e.done&&eventDate(e)<=state.date)){tab='Events';render();return}for(let day=0;day<days;day++){state.date=addDays(state.date,1);gymDailyTick();if(typeof s2Tick==='function')s2Tick();if(typeof incidentWorldTick==='function')incidentWorldTick();if(typeof narrativeIncidentTick==='function')narrativeIncidentTick();if(typeof narrativeFollowupTick==='function')narrativeFollowupTick();if(typeof mediaWorldTick==='function')mediaWorldTick();let d=currentDate();state.year=d.getUTCFullYear();state.week=now();const monday=d.getUTCDay()===1;if(monday){let roster=state.fighters.filter(f=>f.promotion===state.player);state.cash-=15000+roster.length*1500;if(state.week%4===0){state.scoutTokens+=8;log('Scouting team replenished eight detailed reports.')}}
 if(d.getUTCMonth()===0&&d.getUTCDate()===1)state.fighters.forEach(f=>{f.age=(Number(f.age)||25)+1});
 if(d.getUTCDay()===1){weeklyWorldTick(true);socialWeekly();relationshipWeeklyTick();fighterCareerRequestTick()}salesTick();if(state.events.some(e=>!e.done&&eventDate(e)===state.date)){tab='Events';break}}updatePromises();save();render()}
-function weeklyWorldTick(monday){if(monday)state.fighters.forEach(f=>{if(f.status!=='Retired'){recoverFighterDevelopment(f);personalityWeeklyUpdate(f);updateMoraleRecoveryBreak(f);updateCareerBreak(f);fighterCareerAI(f)}});if(monday&&state.week%2===0){let groups=REGION.filter(r=>state.fighters.filter(f=>f.promotion===r).length>=2);if(groups.length){let region=groups[rand(0,groups.length-1)],pool=state.fighters.filter(f=>f.promotion===region&&!holderLabel(f));if(pool.length<2)return;let a=pool[rand(0,pool.length-1)],b=pool.filter(f=>f.id!==a.id&&f.status===a.status&&sameFightDivision(f,a)).sort((x,y)=>Math.abs(x.skill-a.skill)-Math.abs(y.skill-a.skill))[0];if(b){let w=Math.random()<Math.max(.08,Math.min(.92,.5+(matchupRating(a,b)-matchupRating(b,a))/110))?a:b,l=w===a?b:a;recordRankingResult(w,l,'Decision',region==='Streetbeefs');if(region==='Streetbeefs'){w.amateurWins++;l.amateurLosses++}else{w.wins++;l.losses++}if(Math.random()<.3){const a=ensureFighterAttributes(w);const k=FIGHTER_ATTRIBUTES[rand(0,FIGHTER_ATTRIBUTES.length-1)][0];a[k]=Math.min(99,a[k]+5);syncFighterAbility(w)}updateFighterDevelopment(w,true,'Decision',rand(5,25),l);updateFighterDevelopment(l,false,'Decision',rand(10,35),w);let result=`${region}: ${w.name} def. ${l.name} (${region==='Streetbeefs'?`${w.amateurWins}-${w.amateurLosses} AM`:`${w.wins}-${w.losses} PRO`})`;state.aiResults.unshift(result);log(result)}}}
+function weeklyWorldTick(monday){if(monday)state.fighters.forEach(f=>{if(f.status!=='Retired'){recoverFighterDevelopment(f);personalityWeeklyUpdate(f);updateMoraleRecoveryBreak(f);updateCareerBreak(f);fighterCareerAI(f)}});if(monday&&state.week%2===0){let groups=REGION.filter(r=>state.fighters.filter(f=>f.promotion===r).length>=2);if(groups.length){let region=groups[rand(0,groups.length-1)],pool=state.fighters.filter(f=>f.promotion===region&&!holderLabel(f)&&!fighterHasBooking(f));if(pool.length<2)return;let a=pool[rand(0,pool.length-1)],b=pool.filter(f=>f.id!==a.id&&f.status===a.status&&sameFightDivision(f,a)).sort((x,y)=>Math.abs(x.skill-a.skill)-Math.abs(y.skill-a.skill))[0];if(b){let w=Math.random()<Math.max(.08,Math.min(.92,.5+(matchupRating(a,b)-matchupRating(b,a))/110))?a:b,l=w===a?b:a;recordRankingResult(w,l,'Decision',region==='Streetbeefs');if(region==='Streetbeefs'){w.amateurWins++;l.amateurLosses++}else{w.wins++;l.losses++}if(Math.random()<.3){const a=ensureFighterAttributes(w);const k=FIGHTER_ATTRIBUTES[rand(0,FIGHTER_ATTRIBUTES.length-1)][0];a[k]=Math.min(99,a[k]+5);syncFighterAbility(w)}updateFighterDevelopment(w,true,'Decision',rand(5,25),l);updateFighterDevelopment(l,false,'Decision',rand(10,35),w);let result=`${region}: ${w.name} def. ${l.name} (${region==='Streetbeefs'?`${w.amateurWins}-${w.amateurLosses} AM`:`${w.wins}-${w.losses} PRO`})`;state.aiResults.unshift(result);log(result)}}}
 if(monday&&state.week%6===0){let pool=state.fighters.filter(f=>REGION.includes(f.promotion));if(pool.length){let f=pool[rand(0,pool.length-1)],rivals=Object.keys(PROMOS).filter(p=>p!==state.player);let destination=rivals[rand(0,rivals.length-1)],old=f.promotion;if(f.status==='Amateur'){f.status='Professional';log(`${f.name} turns professional after ${f.amateurWins}-${f.amateurLosses} amateur bouts.`)}f.promotion=destination;log(`${destination} signs ${f.name} from ${old}.`)}}
 for(const c of [...state.contracts]){if(c.fights<=0||now()-c.start>=c.weeks){let f=state.fighters.find(x=>x.id===c.id);if(f&&f.promotion===state.player){f.promotion='Free Agent';log(`${f.name}'s contract expires. Fighter enters free agency.`)}state.contracts=state.contracts.filter(x=>x!==c)}}}
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 render();
-</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=world-incidents-1"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=calendar11"></script><script src="events.js?v=calendar11"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>
+</script><script src="social2.js?v=belts5"></script><script>if(state)render();</script><script src="incidents.js?v=camp12"></script><script src="narratives.js?v=organic-incidents-1"></script><script src="media.js?v=media-enquiries-2"></script><script src="ticketing.js?v=camp12"></script><script src="events.js?v=camp12"></script><script src="roster-import.js?v=ability-formulas-1"></script><script src="negotiations.js?v=offers-inbox-20261116"></script><script>render();</script></body></html>

@@ -286,6 +286,7 @@ function syncFightWeek(e){
 }
 function processFightWeek(e){
  if(e.done||e.started)return;
+ checkReserves(e);
  syncFightWeek(e);
  const week=fightWeek(e);
  if(state.date>=week.weigh&&!e.weighInHeld)holdOfficialWeighIn(e);
@@ -397,7 +398,7 @@ function runCampaign(e,x){
 }
 function salesTick(){
  for(const e of state.events.filter(x=>!x.done&&!x.started&&eventDate(x)>=state.date)){
-  processFightWeek(e);
+  campDay(e);processFightWeek(e);
   if(!e.lastRumourCheck||e.lastRumourCheck!==state.date){
    e.lastRumourCheck=state.date;
    for(const b of e.bouts){
