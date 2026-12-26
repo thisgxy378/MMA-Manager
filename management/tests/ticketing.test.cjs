@@ -331,3 +331,48 @@ assert.ok(approval(`(()=>{
  state.date=addDays(card.date,-1);
  return bookingClosed(card)&&!!signBackup(card,b,f,fee,purse);
 })()`));
+
+// Force a developing injury, then vary the assessment independently of the initial roll.
+for(const outcome of ['clear','cover','replace','provisional']){
+ const check=boot(savedCamp).run;
+ check(`
+ const e=eventSelected(),b=e.bouts[0],original=incidentRandom;
+ if(['replace','provisional'].includes('${outcome}'))delete b.backup;
+ if('${outcome}'==='provisional'){
+  b.aid=state.fighters.find(f=>backupEligible(e,b,f)).id;
+  b.title=false;b.rounds=3;delete b.titleType;syncCamps(e);e.publication=publicationOf(e);
+ }
+ const initialKey=fightKey(b);
+ incidentRandom=k=>k.endsWith('|camp')?0:k.endsWith('|outcome')?${outcome==='clear'?1:0}:.99;
+ withdrawalTick();withdrawalTick();
+ const c=e.concerns[0];
+ `);
+ assert.ok(check("e.concerns.length===1&&c.phase==='Monitoring'&&ensureInbox()[0].caseId===c.id&&events().includes('Withdraw fighter')"));
+ check("state.date=c.next;withdrawalTick()");
+ assert.ok(check("c.phase==='At risk'&&ensureInbox().filter(m=>m.caseId===c.id&&m.status==='Pending').length===1"));
+ if(outcome==='provisional')assert.equal(check(`(()=>{
+ const f=state.fighters.find(x=>backupEligible(e,b,x)&&!backupConsent(e,b,x).length);
+ const q=backupQuote(e,b,f);return signBackup(e,b,f,q.fee,q.purse);
+ })()`),'');
+ check("state.date=c.next;withdrawalTick();incidentRandom=original");
+ if(outcome==='clear')assert.ok(check("c.closed&&c.phase==='Confirmed'&&fightKey(b)===initialKey"));
+ if(outcome==='cover')assert.ok(check("b.titleType==='interim'&&b.backup.status==='Activated'&&e.injuryWithdrawals[0].resolved"));
+ if(outcome==='provisional')assert.ok(check("!b.title&&b.rounds===3&&b.backup.status==='Activated'"));
+ if(outcome==='replace')assert.ok(check("!publicCard(e).length&&publishCard(e).includes('withdrawals')&&events().includes('Postpone fight')"));
+}
+const move=boot(savedCamp).run;
+move(`
+const e=eventSelected(),b=e.bouts[0],date=e.date;
+delete b.backup;
+const c={key:fightKey(b),id:'move',fighterId:b.bid,other:b.aid,reason:'Illness'};
+withdrawFighter(e,b,c);
+const target=eventNormalize({id:'later',name:'Later',promotion:'UFC',date:addDays(date,14),venueBooked:true,bouts:[]});
+state.events.push(target);
+globalThis.prompt=()=>'1';
+fighterRelationshipFightModifier=()=>null;
+evaluateFightOffer=()=>({status:'Rejected'});
+rescheduleBout(e,b,e.injuryWithdrawals[0]);
+`);
+assert.ok(move('e.date===date&&e.bouts.length===1&&!target.bouts.length'));
+move("evaluateFightOffer=()=>({status:'Accepted'});rescheduleBout(e,b,e.injuryWithdrawals[0])");
+assert.ok(move('e.date===date&&!e.bouts.length&&target.bouts.length===1&&e.injuryWithdrawals[0].resolved'));
