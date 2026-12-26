@@ -317,9 +317,9 @@ function ticketEstimate(e,m,price){
  return {center,range,gate};
 }
 function estimateHTML(e,m,price){
- const {center,range,gate}=ticketEstimate(e,m,price);
+ const {range,gate}=ticketEstimate(e,m,price);
  const stat=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>';
- return stat('Market demand',hypeMeter(center/e.capacity*100))+stat('Estimated attendance',range.map(n=>n.toLocaleString()).join(' – '))+
+ return stat('Estimated attendance',range.map(n=>n.toLocaleString()).join(' – '))+
   stat('Occupancy',range.map(n=>Math.round(100*n/e.capacity)+'%').join(' – '))+
   stat('Estimated gate',gate.map(n=>money(n)).join(' – '));
 }
@@ -333,14 +333,15 @@ function financialRange(e,f,m=ticketMarket(e),price=e.ticketPrice){
 }
 function priceEditor(e){
  const m=ticketMarket(e),price=reviewClamp(e.ticketPrice,10,m.max);
- return `<section class="price-panel"><div class="row"><label for="ticket-price">Average ticket price</label>
+ return `<section class="price-panel"><div><label for="ticket-price">Average ticket price</label>
  <div class="price-entry"><button type="button" id="less-price" aria-label="Decrease by five dollars">−</button>
  $<input id="ticket-price" type="number" min="10" max="${m.max}" step="1" value="${price}">
  <button type="button" id="more-price" aria-label="Increase by five dollars">+</button></div></div>
- <input id="price-slider" list="price-ticks" aria-label="Average ticket price in dollars" type="range" min="10" max="${m.max}" step="5" value="${price}">
+ <div class="price-track"><input id="price-slider" list="price-ticks" aria-label="Average ticket price in dollars" type="range" min="10" max="${m.max}" step="5" value="${price}">
  <datalist id="price-ticks"></datalist><div class="price-stops">${priceStyles.map((label,i)=>`<button type="button" data-strategy="${i}">${label}<small>${money(priceStops(m)[i])}</small></button>`).join('')}</div>
- <div id="price-estimate" aria-live="polite">${estimateHTML(e,m,price)}</div>
- <small class="muted">Estimates narrow as fights are announced. Prices lock when tickets go on sale.</small></section>`;
+ </div><div class="price-market">Market demand<div id="price-demand" aria-live="polite">${hypeMeter(ticketTarget(e,m,price)/e.capacity*100)}</div></div>
+ <details><summary>Ticket forecast</summary><div id="price-estimate">${estimateHTML(e,m,price)}</div>
+ <small class="muted">Estimates narrow as fights are announced. Prices lock when tickets go on sale.</small></details></section>`;
 }
 function bindPriceEditor(e){
  const input=$('ticket-price'),slider=$('price-slider');
@@ -353,6 +354,7 @@ function bindPriceEditor(e){
   slider.value=price;
   slider.setAttribute('aria-valuetext',money(price));
   buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(stops[i]===price)));
+  $('price-demand').innerHTML=$('planArena').value?hypeMeter(ticketTarget(draft,m,price)/draft.capacity*100):'Choose venue';
   $('price-estimate').innerHTML=estimateHTML(draft,m,price);
   $('less-price').disabled=price<=10;$('more-price').disabled=price>=m.max;
   if($('price-financials'))$('price-financials').innerHTML=$('planArena').value?financialRange(draft,finance,m,price):'Select a venue for financial projections.';
