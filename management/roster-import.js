@@ -70,8 +70,134 @@ function crMasterAbilityFormulas(sch,rowNumber){
 }
 
 function crMasterSlug(value){return String(value).normalize('NFKD').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')}
+// Master CSV v2. The researched workbook is accepted as a CSV export of its Roster sheet.
+const crProfileColumns=['dateOfBirth','nickname','gymOrTeam','noContests','championshipStatus','divisionalRank'];
+const crAliases={fighter_name:'name',weight_class:'division',date_of_birth:'dateOfBirth',age_at_profile_snapshot:'age',height_cm:'height',gym_or_team:'gymOrTeam',no_contests:'noContests',championship_status:'championshipStatus',divisional_rank:'divisionalRank'};
+function crIsMaster(row){
+ return Object.keys(row).some(k=>k==='fighterId'||crProfileColumns.includes(k)||Object.hasOwn(crAliases,k)||/^(attr|personality|tendency|tech)\./.test(k));
+}
+function crNormalizeRows(rows){
+ if(!Array.isArray(rows)||!rows.length)throw Error('Expected a nonempty master roster');
+ const research=Object.hasOwn(rows[0],'fighter_name');
+ const metadata=new Set('roster_group weight_limit_lb weight_limit_kg mma_record roster_status roster_source_snapshot record_source_snapshot profile_source_snapshot roster_source_url record_source_url ranking_source_url other_listed_promotions other_promotion_status other_promotion_source_url notes nationality_source_url date_of_birth_source_url biographical_verification'.split(' '));
+ return rows.map(raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid master fighter row');
+  const row=Object.create(null);
+  for(const [k,v] of Object.entries(raw)){
+   if(research&&metadata.has(k))continue;
+   const key=Object.hasOwn(crAliases,k)?crAliases[k]:k;
+   if(Object.hasOwn(row,key))throw Error('Duplicate column '+key);
+   row[key]=v;
+  }
+  if(row.gender==='Female'&&row.division)row.division=String(row.division).replace(/^Women['’]s\s+/i,'');
+  if(research){
+   row.realFighter??='true';
+   // Do not convert a date already flagged for review into an authoritative birthday.
+   if(/^review/i.test(raw.biographical_verification||''))delete row.dateOfBirth;
+  }
+  return row;
+ });
+}
+function crAge(dob,day){
+ return Number(day.slice(0,4))-Number(dob.slice(0,4))-(day.slice(5)<dob.slice(5)?1:0);
+}
+function crProfile(row,ctx,day){
+ const profile={},seed={};
+ for(const k of ['nickname','gymOrTeam','dateOfBirth']){
+  if(!crMasterPresent(row,k))continue;
+  const s=String(row[k]).trim();
+  if(s.length>160||/[\x00-\x1f]/.test(s))throw Error(ctx+' invalid '+k);
+  profile[k]=s;
+ }
+ const dob=profile.dateOfBirth;
+ if(dob){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dob)||!Number.isFinite(Date.parse(dob))||new Date(dob).toISOString().slice(0,10)!==dob||dob>day||crAge(dob,day)>120)
+   throw Error(ctx+' invalid dateOfBirth. Use YYYY-MM-DD');
+  profile.age=crAge(dob,day);
+ }
+ if(crMasterPresent(row,'championshipStatus')){
+  const title=crKey(row.championshipStatus);
+  if(!['champion','interim champion'].includes(title))throw Error(ctx+' expected Champion or Interim champion');
+  seed.title=title==='champion'?'champion':'interimChampion';
+ }
+ if(crMasterPresent(row,'divisionalRank')){
+  seed.rank=crMasterNumber(row,'divisionalRank',ctx,15);
+  if(!seed.rank||seed.title)throw Error(ctx+' use rank 1–15 or a title, never both');
+ }
+ return {profile,seed};
+}
+function crGym(f){
+ const team=f.gymOrTeam;
+ if(!team)return;
+ const gym=MMA_GYMS.find(g=>[g.name,g.id].some(v=>crKey(v)===crKey(team)));
+ // A reported affiliation without a matching training facility is kept separately.
+ if(gym)f.gymId=gym.id;
+ ensureFighterGym(f);
+}
+function crCheckSeeds(items){
+ const slots=new Set();
+ for(const {fighter:f,seed} of items){
+  if(!seed?.rank&&!seed?.title)continue;
+  const slot=championshipKey(f.promotion,f.gender||'Male',f.division)+'|'+(seed.rank||seed.title);
+  if(slots.has(slot))throw Error('Duplicate title or rank in '+slot);
+  slots.add(slot);
+ }
+}
+function crStandings(items){
+ crCheckSeeds(items);
+ const groups=new Map();
+ state.championships??={};
+ for(const {fighter:f,seed} of items){
+  if(!seed?.rank&&!seed?.title)continue;
+  const {promotion,division}=f,gender=f.gender||'Male',key=championshipKey(promotion,gender,division);
+  if(!groups.has(key))groups.set(key,new Map());
+  if(seed.rank){groups.get(key).set(seed.rank,f);continue}
+  const t=state.championships[key]??={promotion,gender,division,status:'vacant',defenses:0};
+  const field=seed.title;
+  if(String(t[field+'Id'])===String(f.id))continue;
+  const other=field==='champion'?'interimChampion':'champion';
+  if(String(t[other+'Id'])===String(f.id)){
+   t[other+'Id']=null;t[other+'Name']='';
+   if(other==='champion'){t.status='vacant';t.lastDefence=null;t.reignStart=null;t.defenses=0}
+   else t.interimDefenses=0;
+  }
+  t[field+'Id']=f.id;t[field+'Name']=f.name;
+  if(field==='champion'){t.defenses=0;t.status='active';t.reignStart=state.date;t.lastDefence=null}
+  else t.interimDefenses=0;
+  (t.history??=[]).push({date:state.date,description:'CSV import · '+holderLabel(f)+' · '+f.name});
+ }
+ // Insert ranked entrants among the current contenders. Adjust entrants' Elo,
+ // preserving contender order and allowing subsequent results to change ranks.
+ for(const [key,slots] of groups){
+  if(!slots.size)continue;
+  const chosen=new Set(slots.values());
+  const amateur=key.startsWith('Streetbeefs|'),elo=amateur?'amateurElo':'resultElo';
+  const pool=state.fighters.filter(f=>championshipKey(f.promotion,f.gender||'Male',f.division)===key&&!holderLabel(f)&&f.pendingDivisionDebut!==f.division&&(f.status==='Amateur')===amateur);
+  if([...chosen].some(f=>!pool.includes(f))||Math.max(...slots.keys())>pool.length)throw Error('Insufficient eligible contenders or a title holder is ranked in '+key);
+  const score=f=>rankingScore(f,amateur);
+  const rest=pool.filter(f=>!chosen.has(f)).sort((a,b)=>score(b)-score(a)||rankingRecord(b,amateur).wins-rankingRecord(a,amateur).wins||a.name.localeCompare(b.name));
+  let offset=0;
+  const order=pool.map((_,i)=>slots.get(i+1)||rest[offset++]);
+  const current=rankingPositions(...key.split('|'));
+  if([...slots].every(([rank,f])=>current[rank-1]===f.id))continue;
+  const setScore=(f,value)=>{f[elo]=1000;f[elo]+=value-score(f)};
+  // Separate tied scores by a tiny margin so a seeded fighter can sit between them.
+  for(let k=1;k<rest.length;k++){
+   if(score(rest[k-1])-score(rest[k])<.001)setScore(rest[k],score(rest[k-1])-.001);
+  }
+  for(let i=0;i<order.length;){
+   if(!chosen.has(order[i])){i++;continue}
+   let j=i+1;while(j<order.length&&chosen.has(order[j]))j++;
+   const low=j<order.length?score(order[j]):i?score(order[i-1])-12*(j-i+1):1000;
+   const high=i?score(order[i-1]):low+12*(j-i+1);
+   for(let k=i;k<j;k++)setScore(order[k],high-(high-low)*(k-i+1)/(j-i+1));
+   i=j;
+  }
+ }
+}
+
 function crMasterSchema(){
- const base=['fighterId','name','gender','division','promotion','nationality','age','height','weight','reach','wins','losses','draws','skill','calc.striking','calc.grappling','calc.health','calc.mental','calc.ability','potential','popularity','fightingStyle','realFighter'];
+ const base=['fighterId','name','gender','division','promotion','nationality','age','height','weight','reach','wins','losses','draws','skill','calc.striking','calc.grappling','calc.health','calc.mental','calc.ability','potential','popularity','fightingStyle','realFighter',...crProfileColumns];
  const attrs=[...new Set(FIGHTER_ATTRIBUTES.map(([key])=>key))].map(key=>({key,column:'attr.'+key}));
  const personality=[...new Set([...Object.values(PERSONALITY_FACTORS).flatMap(parts=>parts.map(([key])=>key)),'financialMotivation'])].map(key=>({key,column:'personality.'+key}));
  const tendencies=[...new Set(HIDDEN_TENDENCY_GROUPS.flatMap(([,parts])=>parts.map(([key])=>key)))].map(key=>({key,column:'tendency.'+key}));
@@ -83,6 +209,7 @@ function crMasterSchema(){
 
 /* New career imports can use the same 223-column CSV without depending on a loaded save. */
 function crStartingMasterRoster(rows){
+ rows=crNormalizeRows(rows);
  if(!Array.isArray(rows)||!rows.length||rows.length>crLimits.roster)throw Error('Master roster must contain 1 to 15,000 fighters.');
  const sch=crMasterSchema(),valid=new Set(sch.headers),errors=[],seen=new Set(),out=[];
  for(const col of Object.keys(rows[0]||{}))if(!valid.has(col))errors.push('Unknown master column "'+col+'".');
@@ -95,11 +222,15 @@ function crStartingMasterRoster(rows){
    if(!name||!['Male','Female'].includes(gender)||!DIVISIONS_BY_GENDER[gender]?.includes(division))
     throw Error(ctx+': valid name, gender and division are required');
    if(![...Object.keys(PROMOS),...REGION,'Free Agent'].includes(promotion))throw Error(ctx+': unknown promotion '+promotion);
-   const key=crKey(name)+'|'+crKey(gender);if(seen.has(key))throw Error(ctx+': duplicate fighter '+name);seen.add(key);
-   const f={name,gender,division,promotion,rosterImportOrigin:'Imported',recordUnverified:true};
+   const {profile,seed}=crProfile(row,ctx,'2026-01-05');
+   const identity=crKey(name)+'|'+crKey(gender);
+   const key=identity+'|'+(profile.dateOfBirth||'');
+   if(seen.has(key)||seen.has(identity+'|')||(!profile.dateOfBirth&&seen.has(identity)))throw Error(ctx+': duplicate fighter '+name);
+   seen.add(key);seen.add(identity);
+   const f={name,gender,division,promotion,masterSeed:seed,rosterImportOrigin:'Imported',recordUnverified:true};
    if(crMasterPresent(row,'nationality'))f.nationality=String(row.nationality).trim().slice(0,100);
-   for(const key of ['age','wins','losses','draws','skill','potential','popularity']){
-    const value=crMasterNumber(row,key,ctx,['wins','losses','draws'].includes(key)?999:key==='age'?120:100);
+   for(const key of ['age','wins','losses','draws','noContests','skill','potential','popularity']){
+    const value=crMasterNumber(row,key,ctx,['wins','losses','draws','noContests'].includes(key)?999:key==='age'?120:100);
     if(value!==undefined)f[key]=value;
    }
    for(const key of ['height','weight','reach']){
@@ -126,10 +257,14 @@ function crStartingMasterRoster(rows){
     f.hiddenTendencies=tendencies;f.fightBehaviourProfileVersion=REAL_RESEARCH_PROFILE_VERSION;f.deepResearchTendencyVersion='deep-research-2026-11-13';
    }
    if(Object.keys(techniques).length)f.masterTechniquePatches=techniques;
-   out.push(f);
+   Object.assign(f,profile);out.push(f);
   }catch(e){errors.push(e.message)}
  });
  if(errors.length)throw Error(errors.slice(0,8).join('; ')+(errors.length>8?' (and '+(errors.length-8)+' more)':''));
+ crCheckSeeds(out.map(fighter=>({fighter,seed:fighter.masterSeed})));
+ const size=new Map(),group=f=>championshipKey(f.promotion,f.gender,f.division);
+ for(const f of out)if(!f.masterSeed.title)size.set(group(f),(size.get(group(f))||0)+1);
+ for(const f of out)if(f.masterSeed.rank>size.get(group(f)))throw Error('Rank exceeds the number of contenders in '+group(f));
  return out;
 }
 
@@ -139,7 +274,9 @@ function crMasterData(f,sch){
  const base={fighterId:f.id,name:f.name,gender:f.gender||'Male',division:f.division,promotion:f.promotion,nationality:f.nationality||'',age:f.age,
   height:f.height??'',weight:f.weight??'',reach:f.reach??'',wins:f.wins??0,losses:f.losses??0,draws:f.draws??0,skill:syncFighterAbility(f),
   potential:f.potential,popularity:f.popularity,fightingStyle:f.fightingStyle||'',realFighter:f.realFighter?'true':'false'};
- const values={...base};
+ const pos=rankingPositions(f.promotion,f.gender||'Male',f.division).indexOf(f.id);
+ const values={...base,nickname:f.nickname||'',dateOfBirth:f.dateOfBirth||'',gymOrTeam:f.gymOrTeam||gymById(f.gymId)?.name||'',
+  noContests:f.noContests??0,championshipStatus:holderLabel(f),divisionalRank:pos<0?'':pos+1};
  for(const item of sch.attrs)values[item.column]=attrs[item.key]??'';
  for(const item of sch.personality)values[item.column]=ps[item.key]??'';
  for(const item of sch.tendencies)values[item.column]=t[item.key]??'';
@@ -153,7 +290,7 @@ function crMasterExport(template=false){
  const sch=crMasterSchema();
  if(template){
   const blank=Object.fromEntries(sch.headers.map(h=>[h,'']));
-  Object.assign(blank,{name:'Example Fighter',gender:'Male',division:'Lightweight',promotion:'UFC',nationality:'New Zealand',age:25,skill:70,potential:80,popularity:35,fightingStyle:'boxer',realFighter:'false'});
+  Object.assign(blank,{name:'Example Fighter',nickname:'Example',dateOfBirth:'2000-08-01',gymOrTeam:'City Kickboxing',noContests:row.noContests??0,nickname:row.nickname,dateOfBirth:row.dateOfBirth,gymOrTeam:row.gymOrTeam,divisionalRank:1,gender:'Male',division:'Lightweight',promotion:'UFC',nationality:'New Zealand',age:25,skill:70,potential:80,popularity:35,fightingStyle:'boxer',realFighter:'false'});
   // Fill sample combat attributes so the demo row has a meaningful calculated Ability.
   for(const attr of sch.attrs)blank[attr.column]=70;
   blank['attr.punchSpeed']=78;blank['personality.workEthic']=85;blank['tendency.pressure']=70;
@@ -180,6 +317,7 @@ function crMasterPhysical(row,key,context){
  return v;
 }
 function crParseMaster(rows){
+ rows=crNormalizeRows(rows);
  if(!Array.isArray(rows)||!rows.length)throw Error('The master CSV has no fighters.');
  if(rows.length>crLimits.roster)throw Error('Master CSV exceeds the 15,000 fighter limit.');
  const sch=crMasterSchema(),valid=new Set(sch.headers),errors=[],known=new Map(),ids=new Map(),keys=new Set();
@@ -204,11 +342,13 @@ function crParseMaster(rows){
    if(!match){errors.push(ctx+': fighterId '+id+' not found in this career; clear fighterId to add a new fighter');continue}
    if(crKey(match.name)!==crKey(name)){errors.push(ctx+': name differs from fighterId '+id+'; renaming existing fighters is not supported');continue}
   }else{
-   const options=known.get(crKey(name)+'|'+crKey(gender||'Male'))||[];
+   let options=known.get(crKey(name)+'|'+crKey(gender||'Male'))||[];
+   if(row.dateOfBirth&&options.length>1)options=options.filter(f=>!f.dateOfBirth||f.dateOfBirth===row.dateOfBirth);
+   if(options.length===1&&row.dateOfBirth&&options[0].dateOfBirth&&row.dateOfBirth!==options[0].dateOfBirth){errors.push(ctx+': conflicting birthday, use fighterId to correct');continue}
    if(options.length>1){errors.push(ctx+': multiple fighters share this name/gender; supply fighterId');continue}
    match=options[0]||null;
   }
-  const duplicate=match?'id:'+match.id:'name:'+crKey(name)+'|'+crKey(gender);
+  const duplicate=match?'id:'+match.id:'name:'+crKey(name)+'|'+crKey(gender)+'|'+(row.dateOfBirth||'');
   if(keys.has(duplicate)){errors.push(ctx+': duplicate fighter '+name);continue}
   keys.add(duplicate);
   if(match){
@@ -222,7 +362,7 @@ function crParseMaster(rows){
    if(!DIVISIONS_BY_GENDER[gender]?.includes(row.division)){errors.push(ctx+': unsupported division '+row.division);continue}
    if(![...Object.keys(PROMOS),...REGION,'Free Agent'].includes(row.promotion)){errors.push(ctx+': unsupported promotion '+row.promotion);continue}
   }
-  const safe={},attr={},personality={},tendencies={},technique={};let records={};
+  const safe={},attr={},personality={},tendencies={},technique={};const records={};let seed;
   try{
    for(const key of ['age','potential','popularity']){
     const value=crMasterNumber(row,key,ctx,key==='age'?120:100);
@@ -232,7 +372,11 @@ function crParseMaster(rows){
     const value=crMasterPhysical(row,key,ctx);
     if(value!==undefined)safe[key]=value;
    }
-   for(const key of ['wins','losses','draws']){const val=crMasterNumber(row,key,ctx,999);if(val!==undefined)records[key]=val}
+   const parsedProfile=crProfile(row,ctx,state.date);
+   seed=parsedProfile.seed;const profile=parsedProfile.profile;
+   if(match?.dateOfBirth&&!profile.dateOfBirth&&safe.age!==undefined)safe.age=crAge(match.dateOfBirth,state.date);
+   Object.assign(safe,profile);
+   for(const key of ['wins','losses','draws','noContests']){const val=crMasterNumber(row,key,ctx,999);if(val!==undefined)records[key]=val}
    if(crMasterPresent(row,'nationality'))safe.nationality=String(row.nationality).trim().slice(0,100);
    if(crMasterPresent(row,'fightingStyle')){
     const style=String(row.fightingStyle).trim();
@@ -267,14 +411,16 @@ function crParseMaster(rows){
   counts.roster+=Object.keys(safe).length;counts.records+=Object.keys(records).length;
   counts.attributes+=Object.keys(attr).length;counts.personality+=Object.keys(personality).length;
   counts.tendencies+=Object.keys(tendencies).length;counts.techniques+=Object.values(technique).reduce((a,v)=>a+Object.keys(v).length,0);
-  ops.push({fighterId:match?.id??null,name,gender,row,safe,records,attr,personality,tendencies,technique});
+  ops.push({fighterId:match?.id??null,name,gender,row,seed,safe,records,attr,personality,tendencies,technique});
  }
  if(errors.length)throw Error(errors.slice(0,8).join('; ')+(errors.length>8?' (and '+(errors.length-8)+' more)':''));
  if(!ops.length)throw Error('No fighter rows found in master CSV.');
+ crCheckSeeds(ops.map(op=>({fighter:ids.get(String(op.fighterId))||op.row,seed:op.seed})));
+ counts.seeds=ops.filter(op=>op.seed.title||op.seed.rank).length;
  return {kind:'master',ops,total:rows.length,counts};
 }
 function crApplyMaster(p){
- const map=new Map(state.fighters.map(f=>[f.id,f])),changed=new Set();let added=0,updated=0,recordCount=0;
+ const map=new Map(state.fighters.map(f=>[f.id,f])),changed=new Set();let added=0,updated=0,recordCount=0;const standings=[];
  for(const op of p.ops){
   let f=op.fighterId?map.get(op.fighterId):null;
   if(!f){
@@ -285,6 +431,8 @@ function crApplyMaster(p){
    if(Object.keys(op.safe).length||Object.keys(op.attr).length||Object.keys(op.personality).length||Object.keys(op.tendencies).length||Object.keys(op.technique).length||crMasterUpdateRecords&&Object.keys(op.records).length)updated++;
    Object.assign(f,op.safe);
   }
+  if(op.safe.gymOrTeam)crGym(f);
+  standings.push({fighter:f,seed:op.seed});
   if(crMasterUpdateRecords&&op.fighterId&&Object.keys(op.records).length){
    Object.assign(f,op.records);f.rosterImportOrigin='Imported';f.recordUnverified=true;recordCount+=Object.keys(op.records).length;
   }
@@ -311,9 +459,10 @@ function crApplyMaster(p){
   }
   if(!op.fighterId||Object.keys(op.safe).length||Object.keys(op.records).length||Object.keys(op.attr).length||Object.keys(op.personality).length||Object.keys(op.tendencies).length||Object.keys(op.technique).length)changed.add(f.id);
  }
+ if(crUpdateStandings)crStandings(standings);
  return {added,updated,recordCount,changed:changed.size};
 }
-let crMasterUpdateRecords=false;
+let crMasterUpdateRecords=false,crUpdateStandings=false;
 
 function crTemplate(kind){
  if(kind==='master')return crMasterExport(true);
@@ -420,7 +569,7 @@ function crPrepare(raw,filename){
  if(parsed?.format==='MMA-Manager-Career')throw Error('This is a career save. Use Import career in the top toolbar instead.');
  const rows=Array.isArray(parsed)?parsed:Array.isArray(parsed?.fighters)?parsed.fighters:Array.isArray(parsed?.techniques)?parsed.techniques:null;
  if(!rows||!rows.length)throw Error('File must contain a nonempty fighter or technique list.');
- const sample=rows[0]||{},isMaster=Object.keys(sample).some(k=>k==='fighterId'||/^(attr|personality|tendency|tech)\./.test(k)),isTechnique=crColumn(sample,'technique')!==undefined;
+ const sample=rows[0]||{},isMaster=crIsMaster(sample),isTechnique=crColumn(sample,'technique')!==undefined;
  const preview=isMaster?crParseMaster(rows):isTechnique?crParseTechnique(rows):crParseRoster(rows,filename);
  return {...preview,filename};
 }
@@ -435,7 +584,8 @@ function careerRosterPanelHTML(){
  else if(p?.kind==='technique')details='<strong>'+p.ops.length+' technique ratings</strong> across '+p.matchedFighters+' fighters.'+(p.skipped.length?'<p style="color:var(--accent)">Skipped '+p.skipped.length+' unknown fighters: '+p.skipped.slice(0,8).map(esc).join(', ')+(p.skipped.length>8?'…':'')+'</p>':'');
  const options=p?.kind==='master'
   ?'<p class="muted">Existing fighter IDs, names, divisions, genders and promotions cannot be changed in this CSV. Ability is calculated from combat attributes; existing records are protected by default.</p>'+
-   '<label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="crMasterRecords"'+(crMasterUpdateRecords?' checked':'')+'><span>Replace existing win/loss/draw records from CSV (advanced; use only to correct records intentionally)</span></label>'
+   '<label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="crMasterRecords"'+(crMasterUpdateRecords?' checked':'')+'><span>Replace existing win/loss/draw and no contest records from CSV (advanced; use only to correct records intentionally)</span></label>'+
+   (p.counts.seeds?'<label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="crStandings"'+(crUpdateStandings?' checked':'')+'><span>Apply '+p.counts.seeds+' imported titles and ranks. This can replace champions and adjust Elo scores.</span></label>':'')
   :p?.kind==='roster'
   ?'<label>Existing fighters <select id="crMode"><option value="add"'+(crMode==='add'?' selected':'')+'>Skip existing (add only)</option><option value="update"'+(crMode==='update'?' selected':'')+'>Update existing profiles safely</option></select></label><p class="muted">Existing fighter IDs, records, contracts, promotions, divisions and active bookings stay unchanged.</p>'
   :'<p class="muted">Only matched fighters will change; absent fighters are listed as skipped.</p>';
@@ -444,7 +594,7 @@ function careerRosterPanelHTML(){
  '<div class="row" style="flex-wrap:wrap"><button id="crChoose">Choose CSV / JSON</button><input type="file" id="crFile" accept=".csv,.json,text/csv,application/json" hidden>'+
  '<button id="crTemplateMaster">Master CSV template</button><button id="crTemplateRoster">Roster CSV template</button><button id="crTemplateTechnique">Technique CSV template</button></div>'+
  '<div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="primary" id="crExportMaster">Export complete master CSV</button><button id="crExportRoster">Export roster CSV</button><button id="crExportTechnique">Export technique CSV</button></div>'+
- '<p class="muted">Master CSV has one row per fighter. The five calc.* columns are Excel formulas: striking 30%, grappling 30%, health 20%, mental 20%, and total Ability. Edit attr.* ratings to recalculate the values in Excel. The skill column is the in-game Ability at export; on import the game recalculates it from attributes. Leave formulas in place when saving as CSV UTF-8.</p>'+
+ '<p class="muted">Use a master CSV or export the researched Roster sheet as CSV. Birth dates use YYYY-MM-DD and determine age. Blank titles and ranks leave standings unchanged. Unmatched teams are listed in the bio. The five calc.* columns are Excel formulas: striking 30%, grappling 30%, health 20%, mental 20%, and total Ability. Edit attr.* ratings to recalculate the values in Excel. The skill column is the in-game Ability at export; on import the game recalculates it from attributes. Leave formulas in place when saving as CSV UTF-8.</p>'+
  (p?'<div class="notice" style="margin-top:16px"><strong>Import preview: '+esc(p.filename)+'</strong><p>'+details+'</p>'+options+
  '<div class="row" style="margin-top:12px"><button class="primary" id="crApply">Confirm import</button><button id="crCancel">Cancel</button></div></div>':'')+
  (crError?'<p class="notice" style="color:var(--bad);margin-top:12px">'+esc(crError)+'</p>':'')+
@@ -492,7 +642,7 @@ function crApplyTechnique(p){
 }
 function crRunImport(){
  const p=crPending;if(!p)return;
- const summary=p.kind==='master'?p.counts.newFighters+' new fighters, '+p.counts.existing+' existing fighter profiles and '+p.counts.techniques+' technique rating edits'+(crMasterUpdateRecords?' plus '+p.counts.records+' record changes':'')
+ const summary=p.kind==='master'?p.counts.newFighters+' new fighters, '+p.counts.existing+' existing fighter profiles and '+p.counts.techniques+' technique rating edits'+(crMasterUpdateRecords?' plus '+p.counts.records+' record changes':'')+(crUpdateStandings?' plus '+p.counts.seeds+' titles and ranks':'')
  :p.kind==='roster'?p.add.length+' new and '+(crMode==='update'?p.existing.length:0)+' existing fighter profiles'
  :p.ops.length+' technique ratings for '+p.matchedFighters+' fighters';
  if(!confirm('Apply '+summary+' to this career? A full backup will be downloaded first.'))return;
@@ -503,7 +653,7 @@ function crRunImport(){
   const stats=p.kind==='master'?crApplyMaster(p):p.kind==='roster'?crApplyRoster(p):crApplyTechnique(p);
   save();
   if(localStorage.getItem('mma_gm_management_v01')!==JSON.stringify(state))throw Error('Local save failed (possibly browser storage full). The current career was restored.');
-  crPending=null;crError='';crMasterUpdateRecords=false;render();
+  crPending=null;crError='';crMasterUpdateRecords=false;crUpdateStandings=false;render();
   alert('Import successful: '+(p.kind==='master'?stats.added+' added, '+stats.updated+' updated; '+stats.recordCount+' existing record fields changed.':p.kind==='roster'?stats.added+' added, '+stats.updated+' profiles updated.':stats.ratings+' ratings across '+stats.affected+' fighters.'+(stats.skipped?' '+stats.skipped+' names skipped.':'')));
  }catch(err){
   state=before;crError='Import failed; changes rolled back: '+String(err.message||err);
@@ -518,11 +668,12 @@ function careerRosterBind(){
   const item=e.target.files?.[0];if(!item)return;
   try{
    if(item.size>crLimits.fileBytes)throw Error('File exceeds 12 MB. Split into smaller batches.');
-   crPending=crPrepare(await item.text(),item.name);crMasterUpdateRecords=false;crError='';
+   crPending=crPrepare(await item.text(),item.name);crMasterUpdateRecords=false;crUpdateStandings=false;crError='';
   }catch(err){crPending=null;crError=String(err.message||err)}
   render();
  };
  const mode=document.getElementById('crMode');if(mode)mode.onchange=()=>{crMode=mode.value;render()};
+ const standingsToggle=document.getElementById('crStandings');if(standingsToggle)standingsToggle.onchange=()=>{crUpdateStandings=standingsToggle.checked;render()};
  const recordToggle=document.getElementById('crMasterRecords');if(recordToggle)recordToggle.onchange=()=>{crMasterUpdateRecords=recordToggle.checked;render()};
  const map={crTemplateMaster:()=>crTemplate('master'),crExportMaster:()=>crExport('master'),crTemplateRoster:()=>crTemplate('roster'),crTemplateTechnique:()=>crTemplate('technique'),
  crExportRoster:()=>crExport('roster'),crExportTechnique:()=>crExport('technique'),
