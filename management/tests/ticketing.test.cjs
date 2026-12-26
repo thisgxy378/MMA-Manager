@@ -125,3 +125,35 @@ assert.ok(run(`const oldSale={capacity:1500,tickets:{price:80,sold:700,gross:640
 sellSeats(oldSale,0);
 oldSale.tickets.gross===64000&&oldSale.tickets.refunds===8000&&oldSale.tickets.sold===700`));
 assert.match(run('eventDaySummary(show)'),/Gate revenue/);assert.doesNotMatch(run('eventDaySummary(show)'),/Gross ticket sales|Ticket refunds/);
+
+// Resolve an upset through the event engine, keeping the historical corners intact.
+const belt=boot();
+belt.run(`state=initial('UFC');migrate();tab='Events';state.eventScreen='edit';
+const beltKey='UFC|Male|Lightweight',beltTitle=state.championships[beltKey];
+const former=eventDayFighter(beltTitle.championId),contenders=()=>rankingPositions('UFC','Male','Lightweight');
+const challenger=eventDayFighter(contenders()[0]);
+const defence={aid:former.id,bid:challenger.id,weightClass:'Lightweight',title:true,titleType:'undisputed',rounds:5,slot:'Main Event'};
+const showBelt=eventNormalize({id:'upset',name:'Upset',promotion:'UFC',date:state.date,bouts:[defence],started:true,nextFightIndex:0,results:[],pursesPaid:0,finishers:[],bestFightScore:-1});
+state.events=[showBelt];state.selectedEventId='upset';eventDayStartSnapshot(showBelt);
+const upset=simulateFightRounds(former,challenger,5);
+upset.winner=challenger;upset.loser=former;
+runEvent('instant',upset);`);
+assert.ok(belt.run("beltTitle.championId===challenger.id&&fighterCardRanking(challenger)==='Champion'&&!holderLabel(former)"));
+assert.ok(belt.run("contenders().length===Math.min(15,state.fighters.filter(f=>f.promotion==='UFC'&&f.gender==='Male'&&f.division==='Lightweight'&&f.status!=='Amateur'&&!holderLabel(f)).length)&&contenders().every((id,i)=>fighterCardRanking(eventDayFighter(id))==='#'+(i+1))"));
+assert.ok(belt.run("defence.eventDayCorners[former.id].rank==='Champion'&&eventDayCornerSnapshot(challenger).rank==='Champion'"));
+assert.ok(belt.run("rankingsView().includes(esc(challenger.name)+'</strong> <span class=\"pill\">Champion')"));
+const reloadBelt=boot(belt.storage.get('mma_gm_management_v01'));
+assert.equal(reloadBelt.run("state.championships['UFC|Male|Lightweight'].championId"),belt.run('challenger.id'));
+belt.run("beltTitle.championId=former.id;beltTitle.championName=former.name;delete state.beltResultsVersion;save()");
+const repaired=boot(belt.storage.get('mma_gm_management_v01'));
+assert.equal(repaired.run("state.championships['UFC|Male|Lightweight'].championId"),belt.run('challenger.id'));
+assert.equal(repaired.run("state.championships['UFC|Male|Lightweight'].history.length"),1);
+belt.run("recoverBeltResults()");
+assert.ok(belt.run("titleOfferProblem(defence,former,eventDayFighter(contenders().find(id=>id!==former.id)))"));
+assert.equal(belt.run("titleOfferProblem(defence,former,challenger)"),'');
+belt.run(`applyBeltResult(showBelt,{...defence,title:false},former,challenger)`);
+assert.ok(belt.run("beltTitle.championId===challenger.id&&beltTitle.history.length===1"));
+belt.run(`applyBeltResult(showBelt,{...defence,titleType:'interim'},former,eventDayFighter(contenders().find(id=>id!==former.id)))`);
+assert.ok(belt.run("beltTitle.championId===challenger.id&&fighterCardRanking(former)==='Interim champion'&&!contenders().includes(former.id)"));
+belt.run("applyBeltResult(showBelt,defence,challenger,former)");
+assert.ok(belt.run('beltTitle.defenses===1&&beltTitle.interimChampionId===null'));
