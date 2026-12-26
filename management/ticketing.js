@@ -181,8 +181,9 @@ function bindPlanner(e){
  const commit=action=>{
   const fields={};
   for(const el of document.querySelectorAll('[data-event-field]'))fields[el.dataset.eventField]=el.value;
-  const date=e.venueBooked||Number(fields.date)===weeksUntilSaturday(e.date)?e.date:saturdayAfterWeeks(fields.date);
-  if(!fields.name?.trim()||date<state.date||state.events.some(x=>x!==e&&!x.done&&eventDate(x)===date))return alert('Check the event name and date.');
+  const date=e.venueBooked?e.date:bookingDates(e).find(d=>d.weeks===Number(fields.date))?.date;
+  if(!fields.name?.trim()||!date||date<state.date||bookedEvent(date,e))return alert('Check the event name and date.');
+  if(fields.type!==e.type&&!Object.hasOwn(bookingTypes,fields.type))return alert('Choose Fight Night or Pay Per View.');
   if(date!==e.date&&(e.acceptedHold||e.bouts.length))return alert('Keep the agreed date for booked fighters.');
   const price=Number($('ticket-price')?.value??e.ticketPrice);
   if(!Number.isInteger(price)||price<1||price>10000)return alert('Choose a whole ticket price between 1 and 10,000.');
