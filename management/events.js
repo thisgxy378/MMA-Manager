@@ -1009,21 +1009,78 @@ function applyBeltResult(e,b,w,l,repair=false){
  if(!t.history.some(h=>h.date===date&&h.description===description))t.history.push({date,description,eventId:e.id,winnerId:w.id});
  if(!repair&&typeof socialPost==='function')socialPost('News','Championship result',description+'.',{key:'title-result-'+e.id+'-'+key+'-'+w.id});
 }
-function recoverBeltResults(){
- if(state.beltResultsVersion)return;
- const seen=new Set();
+// Early career files stored a result sentence instead of a structured review.
+function savedBeltBouts(){
+ const rows=[];
  for(const e of [...state.events].sort((a,b)=>eventDate(b).localeCompare(eventDate(a)))){
-  for(const b of e.bouts){
-   if(!b.title||!b.result||!b.review?.winnerId)continue;
-   const w=eventDayFighter(b.review.winnerId),l=eventDayFighter([b.aid,b.bid].find(id=>String(id)!==String(b.review.winnerId)));
-   if(!w||!l||![b.aid,b.bid].some(id=>String(id)===String(w.id)))continue;
-   const k=championshipKey(eventPromotion(e),w.gender||'Male',b.weightClass||b.eventDayCorners?.[w.id]?.division||w.division)+'|'+(b.titleType||'undisputed');
-   if(seen.has(k))continue;
-   seen.add(k);
-   applyBeltResult(e,b,w,l,true);
+  if(!e.done&&!e.started)continue;
+  for(const b of e.bouts||[]){
+   const ids=[b.aid,b.bid],pair=ids.map(eventDayFighter);
+   if(!pair.every(Boolean)||pair[0]===pair[1])continue;
+   const names=pair.map(f=>b.eventDayCorners?.[f.id]?.name||f.name);
+   const prefix=i=>(names[i]+' defeats '+names[1-i]+' by ').toLowerCase();
+   const results=[b.result,...(e.done?[e.result,...(Array.isArray(e.results)?e.results:[])]:[])].filter(v=>typeof v==='string').map(v=>v.trim().toLowerCase());
+   const raw=b.review?.winnerId??b.winnerId??b.winner?.id;
+   const winners=ids.map((id,i)=>String(id)===String(raw)||results.some(s=>s.startsWith(prefix(i))));
+   if(winners[0]===winners[1])continue;
+   const idx=winners[0]?0:1,w=pair[idx],l=pair[1-idx];
+   const pub=e.publication?.bouts?.find(x=>ids.every(id=>[x.aid,x.bid].some(v=>String(v)===String(id))));
+   const division=b.weightClass||pub?.weightClass||b.eventDayCorners?.[w.id]?.division||w.division;
+   const key=championshipKey(eventPromotion(e),w.gender||'Male',division);
+   const marked=[b.title,b.titleFight,b.isTitleFight,b.championship,pub?.title].some(v=>v===true||v===1);
+   const interim=(b.titleType||pub?.titleType)==='interim';
+   rows.push({e,b,w,l,key,division,marked,interim});
   }
  }
- state.beltResultsVersion=1;
+ return rows;
+}
+function repairCandidate(row){
+ const {e,l,key,interim}=row,t=state.championships?.[key],date=eventDate(e);
+ if(!t||t.lastDefence>date||t.reignStart>date||t.history?.some(h=>h.date>date||h.date===date&&/^(strip|vacate)/i.test(h.description)))return false;
+ return String(interim?t.interimChampionId:t.championId)===String(l.id);
+}
+function restoreBelt(row){
+ const {e,b,w,l,division,interim}=row;
+ if(!repairCandidate(row))return false;
+ applyBeltResult(e,{...b,title:true,titleType:interim?'interim':'undisputed',weightClass:division},w,l,true);
+ delete state.rankMovement?.[row.key];
+ return true;
+}
+function recoverBeltResults(){
+ if(state.beltResultsVersion>=2)return;
+ const seen=new Set();
+ for(const row of savedBeltBouts()){
+  const id=row.key+'|'+row.interim;
+  if(!row.marked||seen.has(id))continue;
+  seen.add(id);
+  restoreBelt(row);
+ }
+ state.beltResultsVersion=2;
+}
+function missingTitleResult(key){
+ for(const row of savedBeltBouts()){
+  if(row.key!==key||row.interim)continue;
+  if(row.marked)return null;
+  if(repairCandidate(row)&&row.w.division===row.division&&row.l.division===row.division&&row.w.promotion===state.player)return row;
+ }
+}
+function beltRepairHTML(key){
+ const row=missingTitleResult(key);
+ if(!row)return '';
+ return '<details class="notice"><summary>Review title result</summary><p>'+esc(shortDate(eventDate(row.e))+' · '+row.w.name+' defeated '+row.l.name)+
+  '</p><p>This win was saved without a title flag. Only correct it if the belt was on the line.</p><button data-champ-action="repair">Confirm title change</button></details>';
+}
+function confirmBeltRepair(key){
+ const row=missingTitleResult(key);
+ if(!row||!confirm('Award the '+row.division+' championship to '+row.w.name+' for the win over '+row.l.name+' on '+shortDate(eventDate(row.e))+'?'))return;
+ const snapshot=JSON.stringify(state);
+ if(!restoreBelt(row))return;
+ row.b.title=true;row.b.titleType='undisputed';
+ save();
+ if(localStorage.getItem('mma_gm_management_v01')!==JSON.stringify(state)){
+  state=JSON.parse(snapshot);alert('Could not save this change. Export your career before continuing.');
+ }
+ render();
 }
 function runEvent(mode='instant',preparedFight=null){
  const e=eventSelected();
