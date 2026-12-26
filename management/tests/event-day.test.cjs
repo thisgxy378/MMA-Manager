@@ -52,7 +52,7 @@ let {run,storage}=boot();
 run("state=initial('UFC');migrate();save()");
 run(`(()=>{
  const roster=state.fighters.filter(f=>f.promotion===state.player&&f.status==='Professional');
- const [a,b,c,d]=roster;
+ const [a,b,c,d]=roster.filter(f=>f.division==='Lightweight'&&f.gender==='Male'&&!holderLabel(f));
  state.events=[eventNormalize({id:'day-test',name:'Event Day Test',date:state.date,done:false,bouts:[{aid:a.id,bid:b.id,slot:'Main Event',rounds:5},{aid:c.id,bid:d.id,slot:'Main Card',rounds:3}]})];
  state.selectedEventId='day-test';state.eventScreen='edit';tab='Events';
  // Make B a champion so the booked order must reverse without swapping IDs.
