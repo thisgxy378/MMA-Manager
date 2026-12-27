@@ -370,14 +370,14 @@ function campDay(e){
  for(const [id,c] of Object.entries(e.camps||{})){
   if(!c.active||c.last>=state.date)continue;
   c.last=state.date;
-  const f=eventDayFighter(id);if(!f)continue;
+  const f=eventDayFighter(id);if(!f||!Career.training(f,state.date))continue;
   const p=campProfile(f),session=f.gymSessions?.find(x=>x.date===state.date),coach=gymById(session?.gymId)?.ratings;
   if(!session)continue;
   const days=Math.max(0,marketDays(eventDate(e),state.date));
-  c.physical=reviewClamp(c.physical+(100-c.physical)*(.024+p.readiness*.00052)*(.72+(coach?.conditioning||3)*.09));
+  c.physical=reviewClamp(c.physical+(100-c.physical)*(.024+p.readiness*.00052)*(.72+(coach?.conditioning||3)*.09)*(session.nonContact?.5:1));
   for(const opp in c.plans){
    const rate=(.6+p.learning/65)*(.65+(coach?.tactical||3)*.115)*(1+.65*Math.exp(-days/18));
-   c.plans[opp]=reviewClamp(c.plans[opp]+rate*(Object.keys(c.plans).length>1?.8:1));
+   c.plans[opp]=reviewClamp(c.plans[opp]+rate*(1+Career.familiarity(f,eventDayFighter(opp))/100)*(Object.keys(c.plans).length>1?.8:1));
   }
  }
 }
@@ -424,6 +424,7 @@ function backupConsent(e,b,f){
  return objections;
 }
 function signBackup(e,b,f,fee,purse){
+ if(b&&[b.aid,b.bid].some(id=>Career.block(eventDayFighter(id),eventDate(e))))return 'Medical clearance is required.';
  if(!b||(!b.title&&!boutConcern(e,b))||b.result||bookingClosed(e)||b.backup?.status==='Preparing'||!backupEligible(e,b,f))return 'Choose an available same-division backup before weigh-in.';
  const no=backupConsent(e,b,f);
  if(no.length)return no.join(' and ')+' declined the proposed backup arrangement.';
@@ -503,12 +504,13 @@ function checkReserves(e){
   if(!f||fighterIssue(f,e,eventDate(e),true)||f.division!==(b.weightClass||eventDayFighter(b.aid)?.division)){
    delete b.backup;log('Backup unavailable for '+e.name+'. The preparation fee remains paid.');continue;
   }
-  for(const id of [b.aid,b.bid])if(e.injuryWithdrawals?.some(w=>!w.resolved&&w.fighterId===id)||eventDayFighter(id)?.unavailableUntil>eventDate(e)){activateReserve(e,b,id);break}
+  for(const id of [b.aid,b.bid])if(e.injuryWithdrawals?.some(w=>!w.resolved&&w.fighterId===id)||Career.block(eventDayFighter(id),eventDate(e))||eventDayFighter(id)?.unavailableUntil>eventDate(e)){activateReserve(e,b,id);break}
  }
 }
 
 function fighterIssue(f,e,date=eventDate(e),reserveCheck=false){
  if(!f||f.promotion!==state.player||f.status!=='Professional')return 'Outside professional roster';
+ if(Career.block(f,date))return Career.block(f,date);
  if(!reserveCheck&&backupReserved(f))return 'Reserved as a championship backup';
  if(f.trainingInjury?.severity==='Serious'&&f.trainingInjury.until>date)return 'Training injury until '+shortDate(f.trainingInjury.until);
  if(f.withdrawalAbsence?.until>date)return f.withdrawalAbsence.reason+' until '+shortDate(f.withdrawalAbsence.until);
@@ -654,17 +656,17 @@ function fighterBioHTML(id){
  const f=state.fighters.find(x=>x.id===Number(id));if(!f)return '<p class="muted">Select a fighter to view their profile.</p>';
  const c=state.contracts.find(x=>x.id===f.id);
  const record=f.status==='Amateur'?(f.amateurWins||0)+'-'+(f.amateurLosses||0)+' amateur':(f.wins||0)+'-'+(f.losses||0)+' professional';
- const items=[['Nationality',f.nationality||'Unknown'],['Gender',f.gender||'Male'],['Division',f.division],['Fighting style',FIGHTING_STYLES[ensureFightingStyle(f)].label],['Age',f.age],['Record',record],['Promotion',f.promotion],['Ability',f.skill],['Potential',f.potential],['Popularity',f.popularity],['Recent form',f.form??'Not available'],['Heavy TKO losses',f.heavyLosses||0],['Development range',potentialRange(f)],['Contract fights remaining',c?c.fights:'No active contract'],['Medical availability',f.unavailableUntil?'Available after '+shortDate(f.unavailableUntil):'Available']];
+ const items=[['Nationality',f.nationality||'Unknown'],['Gender',f.gender||'Male'],['Division',f.division],['Fighting style',FIGHTING_STYLES[ensureFightingStyle(f)].label],['Age',f.age],['Record',record],['Promotion',f.promotion],['Ability',f.skill],['Potential',f.potential],['Popularity',f.popularity],['Recent form',f.form??'Not available'],['Heavy stoppage losses',f.heavyLosses||0],['Development range',potentialRange(f)],['Contract fights remaining',c?c.fights:'No active contract'],['Medical availability',Career.block(f)||(f.unavailableUntil>state.date?'Unavailable until '+shortDate(f.unavailableUntil):'Available')]];
  const gym=ensureFighterGym(f),loyalty=Math.max(0,Math.min(100,Math.round(Number(f.gymLoyalty)||0)));
  const gymPanel='<h3 style="margin:18px 0 10px">Gym</h3><div class="event-fields"><div class="feed"><span class="muted">Gym</span><strong>'+esc(gym.name)+'</strong></div><div class="feed"><span class="muted">Gym Loyalty</span><div style="min-width:140px;width:55%;text-align:right"><strong>'+loyalty+'/100</strong><div role="meter" aria-label="Gym Loyalty" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+loyalty+'" style="height:8px;border-radius:6px;background:var(--line);margin-top:7px;overflow:hidden"><div style="width:'+loyalty+'%;height:100%;background:'+(loyalty<20?'#dc2626':loyalty<40?'#f97316':loyalty<60?'#eab308':loyalty<80?'#84cc16':'#15803d')+';border-radius:6px"></div></div></div></div></div>';
  const availableDivisions=divisionSteps(f),divisionIndex=availableDivisions.indexOf(f.division);
  const canChangeDivision=f.promotion===state.player&&!state.events.some(e=>!e.done&&((e.bouts||[]).some(b=>b.aid===f.id||b.bid===f.id)||e.aid===f.id||e.bid===f.id));
  const divisionControl=canChangeDivision?'<div class="row" style="margin:10px 0"><label>Change division <select data-change-division="'+f.id+'"><option value="">Choose adjacent division</option>'+[availableDivisions[divisionIndex-1],availableDivisions[divisionIndex+1]].filter(Boolean).map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join('')+'</select></label></div>':'';
- const attributes=ensureFighterAttributes(f);
+ const attributes=Career.effective(f);
  const bar=value=>'<div style="height:6px;border-radius:5px;background:var(--line);margin-top:6px;overflow:hidden"><div style="width:'+value+'%;height:100%;background:var(--accent)"></div></div>';
- const attributePanel='<h3 style="margin:18px 0 10px">Fighter Attributes</h3><div class="fighter-attribute-groups">'+attributeGroups(f).map(g=>'<details class="panel fighter-attribute-group" style="margin-bottom:10px;padding:14px"><summary style="cursor:pointer;list-style:none"><strong>'+esc(g.label)+'</strong><strong style="float:right;margin-right:10px">'+g.rating+'</strong>'+bar(g.rating)+'</summary><div class="event-fields" style="margin-top:12px">'+(g.disciplines?g.disciplines.map(d=>'<details style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><summary style="cursor:pointer"><strong>'+esc(d.label)+'</strong> <span class="muted">('+Math.round(d.weight*100)+'% of Grappling)</span><strong style="float:right">'+d.rating+'</strong>'+bar(d.rating)+'</summary><div class="event-fields" style="margin-top:10px">'+d.skills.map(([key,label])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+attributes[key]+'</strong>'+bar(attributes[key])+'</div></div>').join('')+'</div></details>').join(''):g.skills.map(([key,label])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+attributes[key]+'</strong>'+bar(attributes[key])+'</div></div>').join(''))+'</div></details>').join('')+'</div>';
+ const attributePanel='<h3 style="margin:18px 0 10px">Fighter Attributes</h3><div class="fighter-attribute-groups">'+attributeGroups(f,attributes).map(g=>'<details class="panel fighter-attribute-group" style="margin-bottom:10px;padding:14px"><summary style="cursor:pointer;list-style:none"><strong>'+esc(g.label)+'</strong><strong style="float:right;margin-right:10px">'+g.rating+'</strong>'+bar(g.rating)+'</summary><div class="event-fields" style="margin-top:12px">'+(g.disciplines?g.disciplines.map(d=>'<details style="padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px"><summary style="cursor:pointer"><strong>'+esc(d.label)+'</strong> <span class="muted">('+Math.round(d.weight*100)+'% of Grappling)</span><strong style="float:right">'+d.rating+'</strong>'+bar(d.rating)+'</summary><div class="event-fields" style="margin-top:10px">'+d.skills.map(([key,label])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+attributes[key]+'</strong>'+bar(attributes[key])+'</div></div>').join('')+'</div></details>').join(''):g.skills.map(([key,label])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+attributes[key]+'</strong>'+bar(attributes[key])+'</div></div>').join(''))+'</div></details>').join('')+'</div>';
  const hiddenPanel=showHiddenAttributes()?'<h3 style="margin:18px 0 10px">Hidden Attributes · Testing</h3>'+HIDDEN_TENDENCY_GROUPS.map(([group,entries])=>'<details class="panel" style="margin-bottom:10px"><summary>'+esc(group)+'</summary><div class="event-fields">'+entries.map(([key,label])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+ensureFighterTendencies(f)[key]+'</strong>'+bar(ensureFighterTendencies(f)[key])+'</div></div>').join('')+'</div></details>').join(''):'';
- return '<h3 style="margin:0 0 10px">'+esc(f.name)+'</h3><div class="event-fields">'+items.map(([label,value])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+esc(String(value))+'</strong></div></div>').join('')+'</div>'+gymPanel+divisionControl+attributePanel+hiddenPanel;
+ return '<h3 style="margin:0 0 10px">'+esc(f.name)+'</h3><div class="event-fields">'+items.map(([label,value])=>'<div class="feed"><span class="muted">'+esc(label)+'</span><div><strong>'+esc(String(value))+'</strong></div></div>').join('')+'</div>'+gymPanel+divisionControl+attributePanel+hiddenPanel+(f.promotion===state.player?'<details class="feed"><summary>Injury History</summary>'+Career.report(f)+'</details>':'');
 }
 
 
@@ -714,7 +716,7 @@ function techniqueBioHTML(f){
  return '<div class="notice">'+(f.realFighter?'Gameplay assessments; unverified techniques use provisional style estimates.':'Generated individual technique profile.')+'</div><h3 style="margin-top:14px">Signature techniques</h3><p>'+ (sig.map(([n])=>esc(n)).join(' · ')||'Not yet identified')+'</p><h3>Technical overview</h3>'+Object.entries(TECHNIQUE_GROUPS).map(([group,names])=>{const rows=names.filter(n=>visible(n,p[n]));if(!rows.length)return '<details><summary>'+group+'</summary><p class="muted">Further scouting required.</p></details>';return '<details style="border-bottom:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:700">'+group+'</summary><table><thead><tr><th>Technique</th><th>Proficiency</th><th>Preference</th></tr></thead><tbody>'+rows.map(n=>'<tr><td>'+esc(n)+'</td><td>'+val(p[n].proficiency,techniqueLevel)+'</td><td>'+val(p[n].preference,techniquePreference)+'</td></tr>').join('')+'</tbody></table></details>'}).join('');
 }
 
-const ROSTER_BIO_TABS=[['information','Information'],['attributes','Attributes'],['techniques','Techniques'],['personality','Personality'],['training','Training'],['relationships','Relationships'],['history','Fight History'],['career','Career'],['contract','Contract']];
+const ROSTER_BIO_TABS=[['information','Information'],['attributes','Attributes'],['techniques','Techniques'],['personality','Personality'],['training','Training'],['relationships','Relationships'],['history','Fight History'],['injuries','Injury History'],['career','Career'],['contract','Contract']];
 function fighterRelationshipProfile(f){
  if(f.promotion!==state.player)return '';
  const morale=Math.round(Number(ensurePersonalityStates(f).morale||50));
@@ -728,6 +730,7 @@ function relationshipText(value){
  return n<=15?'Hostile':n<=35?'Dislike':n<=64?'Neutral':n<=84?'Positive':'Friends';
 }
 function rosterBioTabContent(f,tab){
+ if(tab==='injuries')return Career.report(f);
  if(tab==='training')return gymProfile(f);
  if(tab==='techniques')return techniqueBioHTML(f);
  const c=(state.contracts||[]).find(x=>x.id===f.id);
@@ -752,7 +755,7 @@ function rosterBioTabContent(f,tab){
    '<h3 style="margin-top:18px">Active Rivalries</h3>'+(rivalRows||'<div class="empty">No active rivalries.</div>')+
    '<p class="muted" style="margin-top:12px">Friendships can reduce fight acceptance. Rivalries may end after a decisive result or intensify following a close decision.</p>';
  }
- if(tab==='attributes'){const a=ensureFighterAttributes(f);return '<div class="roster-bio-attribute-groups">'+attributeGroups(f).map(g=>'<details class="panel" style="padding:12px"><summary><strong>'+esc(g.label)+'</strong><span>'+g.rating+'</span></summary>'+bar(g.rating)+'<div class="roster-bio-facts">'+(g.disciplines?g.disciplines.flatMap(d=>d.skills):g.skills).map(([key,label])=>'<div class="roster-bio-fact"><span>'+esc(label)+'</span><strong>'+a[key]+'</strong>'+bar(a[key])+'</div>').join('')+'</div></details>').join('')+'</div>';}
+ if(tab==='attributes'){const a=Career.effective(f);return '<div class="roster-bio-attribute-groups">'+attributeGroups(f,a).map(g=>'<details class="panel" style="padding:12px"><summary><strong>'+esc(g.label)+'</strong><span>'+g.rating+'</span></summary>'+bar(g.rating)+'<div class="roster-bio-facts">'+(g.disciplines?g.disciplines.flatMap(d=>d.skills):g.skills).map(([key,label])=>'<div class="roster-bio-fact"><span>'+esc(label)+'</span><strong>'+a[key]+'</strong>'+bar(a[key])+'</div>').join('')+'</div></details>').join('')+'</div>';}
  if(tab==='personality'){
   const scores=ensureFighterPersonality(f);
   const loyalty=Math.max(0,Math.min(100,Math.round(Number(f.gymLoyalty)||0)));
@@ -770,10 +773,10 @@ function rosterBioTabContent(f,tab){
  const recorded=(Array.isArray(f.fightHistory)?f.fightHistory:[]).filter(x=>x&&typeof x==='object');
  const simulated=(Array.isArray(f.potentialHistory)?f.potentialHistory:[]).filter(x=>x&&typeof x.won==='boolean').map(x=>({date:x.date,opponent:x.opponent,result:x.won?'Win':'Loss',method:(x.result||'').replace(/^(Win|Loss) by /,''),source:'MMA Manager'}));
  const fights=[...recorded,...simulated].filter((x,i,arr)=>arr.findIndex(y=>y.date===x.date&&y.opponent===x.opponent&&y.result===x.result)===i).sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
- return '<h3>Fight record</h3>'+rows([['Professional wins',f.wins||0],['Professional losses',f.losses||0],['Draws',f.draws||0],['No contests',f.noContests||0],['Amateur wins',f.amateurWins||0],['Amateur losses',f.amateurLosses||0]])+'<h3 style="margin-top:20px">Entertainment reviews</h3>'+reviewHistoryHTML(f)+'<h3 style="margin-top:20px">Recent fights</h3>'+(fights.length?'<div class="roster-bio-history">'+fights.slice(0,15).map(x=>'<div class="feed"><div class="row"><strong>'+esc(x.result||x.outcome||'Result unavailable')+' vs '+esc(x.opponent||x.opponentName||'Unknown')+'</strong><span class="muted">'+esc(x.date||'Date unavailable')+'</span></div><div class="muted">'+esc([x.event,x.method,x.round?'Round '+x.round:null,x.source].filter(Boolean).join(' · '))+'</div></div>').join('')+'</div>':'<p class="muted">No individually documented bouts yet. The professional record is available above, but historic opponents and results must be verified before they are added.</p>');
+ return '<h3>Fight record</h3>'+rows([['Professional wins',f.wins||0],['Professional losses',f.losses||0],['Draws',f.draws||0],['No contests',f.noContests||0],['Amateur wins',f.amateurWins||0],['Amateur losses',f.amateurLosses||0]])+'<h3 style="margin-top:20px">Entertainment reviews</h3>'+Career.archiveHTML(f)+reviewHistoryHTML(f)+'<h3 style="margin-top:20px">Recent fights</h3>'+(fights.length?'<div class="roster-bio-history">'+fights.slice(0,15).map(x=>'<div class="feed"><div class="row"><strong>'+esc(x.result||x.outcome||'Result unavailable')+' vs '+esc(x.opponent||x.opponentName||'Unknown')+'</strong><span class="muted">'+esc(x.date||'Date unavailable')+'</span></div><div class="muted">'+esc([x.event,x.method,x.round?'Round '+x.round:null,x.source].filter(Boolean).join(' · '))+'</div></div>').join('')+'</div>':f.med?.archive?.length?'':'<p class="muted">No individually documented bouts yet. The professional record is available above, but historic opponents and results must be verified before they are added.</p>');
 }
  if(tab==='contract')return rows([['Contract status',c?'Active':'No active contract'],['Promotion',f.promotion],['Fights remaining',c?c.fights:'—'],['Show purse',c?money(c.show):'—'],['Win bonus',c?money(c.win):'—'],['Contract duration (weeks)',c?c.weeks:'—'],['Weeks remaining',c?Math.max(0,c.weeks-(now()-c.start)):'—']]);
- return rows([['Promotion',f.promotion],['Ranking',typeof fighterCardRanking==='function'?fighterCardRanking(f):'Not ranked'],['Ability',f.skill],['Potential range',potentialRange(f)],['Popularity',f.popularity],['Recent form',f.form],['Heavy TKO losses',f.heavyLosses||0],['Medical status',f.unavailableUntil?'Unavailable until '+shortDate(f.unavailableUntil):'Available'],['Gym',ensureFighterGym(f).name]]);
+ return rows([['Promotion',f.promotion],['Ranking',typeof fighterCardRanking==='function'?fighterCardRanking(f):'Not ranked'],['Ability',f.skill],['Potential range',potentialRange(f)],['Popularity',f.popularity],['Recent form',f.form],['Heavy stoppage losses',f.heavyLosses||0],['Medical status',Career.block(f)||(f.unavailableUntil>state.date?'Unavailable until '+shortDate(f.unavailableUntil):'Available')],['Gym',ensureFighterGym(f).name]]);
 }
 function rosterFighterBioHTML(id,tab='information'){
  const f=state.fighters.find(x=>x.id===Number(id));if(!f)return '<p class="muted">Fighter unavailable.</p>';
@@ -1054,7 +1057,7 @@ function mmaResolveScorecards(cards){
 }
 
 function simulateFightRounds(a,b,scheduledRounds,camps=null){
- const fighters=[a,b],attrs=new Map(fighters.map(f=>[f.id,ensureFighterAttributes(f)])),tendencies=new Map(fighters.map(f=>[f.id,ensureFighterTendencies(f)]));
+ const fighters=[a,b],attrs=new Map(fighters.map(f=>[f.id,Career.effective(f)])),tendencies=new Map(fighters.map(f=>[f.id,ensureFighterTendencies(f)]));
  const tendency=(f,key)=>tendencies.get(f.id)[key];
  const fightConfidence=new Map(fighters.map(f=>[f.id,fighterFightConfidence(f)]));
  const val=(f,key,fallback=65)=>{
@@ -1104,7 +1107,7 @@ function simulateFightRounds(a,b,scheduledRounds,camps=null){
      const hit=Math.random()<clamp(.45+(val(top,'groundControl')-val(defender,'blocking'))/240,.25,.8);
      spend(2);
      if(hit){const d=clamp(1+val(top,'punchPower')/42+Math.random()*2,1,6);damage[defender.id]+=d;impact[top.id]+=d;strikes[top.id]++;
-      emit(round,clock,top,defender,'ground','ground_strike','landed',top.name+' lands short ground strikes from top position.',.62);
+      emit(round,clock,top,defender,'ground','ground_strike','landed',top.name+' lands short ground strikes from top position.',.62,{impactPoints:d});
      }else emit(round,clock,top,defender,'ground','ground_strike','blocked',defender.name+' covers up and blocks the ground strikes.',.35);
     }
    }else if(position==='clinch'){
@@ -1122,18 +1125,20 @@ function simulateFightRounds(a,b,scheduledRounds,camps=null){
     const landed=Math.random()<accuracy;spend(technique.includes('kick')?4:2.5);
     if(landed){
      const power=technique.includes('kick')?val(actor,'kickPower'):val(actor,'punchPower');
-     const d=clamp(1+power/35+Math.random()*3,1,8);
+     const defense=val(target,technique==='low kick'?'legs':technique==='body kick'?'body':'blocking');
+     const d=clamp((1+power/35+Math.random()*3)*(technique==='jab'?.72:technique.includes('kick')?1.15:1)*(1+(val(actor,'accuracy')-defense)/300),1,8);
      damage[target.id]+=d;impact[actor.id]+=d;strikes[actor.id]++;
-     emit(round,clock,actor,target,'striking',technique,'landed',actor.name+' lands a '+technique+' on '+target.name+'.',d>5?.72:.49);
+     emit(round,clock,actor,target,'striking',technique,'landed',actor.name+' lands a '+technique+' on '+target.name+'.',d>5?.72:.49,{impactPoints:d});
      if(d>5&&Math.random()<.22)emit(round,clock-1,target,actor,'reaction','stagger','success',target.name+' is briefly shaken by the shot.',.83);
     }else emit(round,clock,actor,target,'striking',technique,'defended',actor.name+' throws a '+technique+', but '+target.name+' defends.',.32);
    }
    const hurt=other(actor);
-   if(damage[hurt.id]>18&&Math.random()<clamp((damage[hurt.id]-18)/650*tendency(other(hurt),'finishingInstinct')/55+(100-stamina[hurt.id])/1400,.001,.13)){
+   if(damage[hurt.id]>18&&Math.random()<clamp((damage[hurt.id]-18)*(1+(65-val(hurt,'chin'))/100)/650*tendency(other(hurt),'finishingInstinct')/55+(100-stamina[hurt.id])/1400,.001,.13)){
     const attacker=other(hurt);
     emit(round,clock-2,attacker,hurt,'striking','knockdown','success',attacker.name+' lands a powerful follow-up! '+hurt.name+' goes down!',.98);
-    emit(round,clock-4,attacker,hurt,'finish','TKO','stoppage','The referee steps in! '+attacker.name+' wins by TKO.',1);
-    finish={winner:attacker,loser:hurt,method:'TKO'};break;
+    const stoppage=Math.random()<clamp(.22+(val(attacker,'punchPower')-val(hurt,'chin'))/200,.05,.45)?'KO':'TKO';
+    emit(round,clock-4,attacker,hurt,'finish',stoppage,'stoppage','The referee steps in! '+attacker.name+' wins by '+stoppage+'.',1);
+    finish={winner:attacker,loser:hurt,method:stoppage};break;
    }
   }
   const ledger=f=>({impact:impact[f.id],submissionThreat:submissionThreat[f.id],effectiveGrappling:submissionThreat[f.id],dominance:dominance[f.id],aggression:strikes[f.id]+submissionThreat[f.id],areaControl:control[f.id]});
@@ -1202,7 +1207,7 @@ function buildFightActionStream(a,b,fight){
    }else{
     add(r.round,clock+12,win,lose,'striking','power shot','heavy',win.name+' connects with a huge shot! '+lose.name+' stumbles backwards.',.94);
     add(r.round,clock+5,win,lose,'striking','followup','knockdown',win.name+' surges forward with follow-up punches as '+lose.name+' drops to the canvas!',.97);
-    add(r.round,clock,win,lose,'finish','TKO','stoppage','The referee waves it off! '+win.name+' wins by TKO!',1);
+    add(r.round,clock,win,lose,'finish',fight.method,'stoppage','The referee waves it off! '+win.name+' wins by '+fight.method+'!',1);
    }
   }else add(r.round,0,null,null,'round','end','', 'The horn sounds to end round '+r.round+'.',.9);
  }
@@ -1259,7 +1264,7 @@ function startLiveCommentary(){
  finish.onclick=()=>{clear();overlay.remove();runEvent('commentary',fight)};
  step();schedule();
 }
-function eventMedicalReady(e,bouts){return !bouts.some(b=>[b.aid,b.bid].some(id=>{const f=state.fighters.find(x=>x.id===id);return f?.unavailableUntil&&f.unavailableUntil>eventDate(e)}))}
+function eventMedicalReady(e,bouts){return !bouts.some(b=>[b.aid,b.bid].some(id=>{const f=state.fighters.find(x=>x.id===id);return Career.block(f,eventDate(e))||f?.unavailableUntil&&f.unavailableUntil>eventDate(e)}))}
 function beltTerms(e,b){
    const ids=[b.aid,b.bid],pub=e.publication?.bouts?.find(x=>ids.every(id=>[x.aid,x.bid].some(v=>String(v)===String(id))));
    // Older counteroffers could drop the checkbox but retain the championship type.
@@ -1366,7 +1371,7 @@ function runEvent(mode='instant',preparedFight=null){
  const persistence=Number(ensureFighterPersonality(l)&&l.hiddenPersonalityFactors.persistence);
  const streakSensitivity=persistence>=80?.35:persistence>=60?.65:persistence>=40?1:persistence>=20?1.3:1.6;
  const streakPenalty=Math.min(3,previousLosses*.75)*streakSensitivity;
- changeFighterMorale(l,-(4+streakPenalty),previousLosses?'Fight defeat — losing streak':'Fight defeat');w.winStreak=(Number(w.winStreak)||0)+1;w.lossStreak=0;l.lossStreak=(Number(l.lossStreak)||0)+1;l.winStreak=0;fighterPostLossBreak(l);const winGrowth=updateFighterDevelopment(w,true,method,winDamage,l),lossGrowth=updateFighterDevelopment(l,false,method,damage,w);b.damage=damage;l.lastDamage=damage;w.lastDamage=winDamage;l.lastDamageDate=w.lastDamageDate=state.date;b.potentialChanges={[w.id]:winGrowth,[l.id]:lossGrowth};const review=createFightReview(e,b,a,c,fight,reviewPre);e.reviewBoutIndex=e.nextFightIndex;e.eventDaySelected=e.nextFightIndex;e.eventDayExpanded=null;e.eventDayPane='card';if(typeof increaseRivalry==='function'){if(typeof resolveFightRivalry==='function')resolveFightRivalry(a,c,method,fight.officialDecision||method);else increaseRivalry(a,c,method.includes('Decision')?13:8,'Fight result');if(typeof socialPost==='function'){socialPost('Fans',w.name+' defeats '+l.name,(review?review.fanReaction+' fan reaction: '+reviewDescription(review):'Fans react to '+w.name+' winning by '+method+' at '+e.name+'.'),{key:'result-'+e.id+'-'+w.id+'-'+l.id,localEngagement:localNoise(b),eventPrestige:e.eventDaySnapshot?.eventPrestige});if(!method.includes('Decision'))socialPost('News','Finish at '+e.name,w.name+' defeats '+l.name+' by '+method+'.',{key:'finish-'+e.id+'-'+w.id});const personality=typeof ensureFighterPersonality==='function'?ensureFighterPersonality(w):null;const competitive=Number(w.hiddenPersonalityFactors?.competitiveness??50);if(competitive>60||w.popularity>65)socialPost('Fighters',w.name+' reacts',competitive>70?'I wanted this challenge and delivered. Ready for whoever is next.':'Grateful for the opportunity. On to the next fight.',{key:'fighter-reaction-'+e.id+'-'+w.id});if(l.popularity>65&&Number(l.hiddenPersonalityFactors?.competitiveness??50)>70)socialPost('Fighters',l.name+' responds','I will learn from this result and come back stronger.',{key:'fighter-reaction-'+e.id+'-'+l.id})}}b.result=w.name+' defeats '+l.name+' by '+method+' (round '+fight.finishRound+(method.includes('Decision')?', '+fight.scores[w.id]+'-'+fight.scores[l.id]:'')+')';e.results.push(b.result);const score=review?.score??-1;if(score>(e.bestFightScore??-1)||review&&e.bestFightScore>100){e.bestFightScore=score;e.bestFight=a.name+' vs '+c.name}if(!method.includes('Decision')){e.finishers=e.finishers||[];e.finishers.push(w.name)}for(const f of [a,c]){const contract=state.contracts.find(x=>x.id===f.id);if(contract){e.pursesPaid=(e.pursesPaid||0)+contract.show+Number(b.extraFightGuarantees?.[f.id]||0)+(f===w?contract.win:0);contract.fights=Math.max(0,contract.fights-1)}f.unavailableUntil=[f.unavailableUntil||'',addDays(state.date,method.includes('Decision')?21:35)].sort().pop()}
+ changeFighterMorale(l,-(4+streakPenalty),previousLosses?'Fight defeat — losing streak':'Fight defeat');w.winStreak=(Number(w.winStreak)||0)+1;w.lossStreak=0;l.lossStreak=(Number(l.lossStreak)||0)+1;l.winStreak=0;fighterPostLossBreak(l);const winGrowth=updateFighterDevelopment(w,true,method,winDamage,l),lossGrowth=updateFighterDevelopment(l,false,method,damage,w);b.damage=damage;l.lastDamage=damage;w.lastDamage=winDamage;l.lastDamageDate=w.lastDamageDate=state.date;b.potentialChanges={[w.id]:winGrowth,[l.id]:lossGrowth};const review=createFightReview(e,b,a,c,fight,reviewPre);e.reviewBoutIndex=e.nextFightIndex;e.eventDaySelected=e.nextFightIndex;e.eventDayExpanded=null;e.eventDayPane='card';if(typeof increaseRivalry==='function'){if(typeof resolveFightRivalry==='function')resolveFightRivalry(a,c,method,fight.officialDecision||method);else increaseRivalry(a,c,method.includes('Decision')?13:8,'Fight result');if(typeof socialPost==='function'){socialPost('Fans',w.name+' defeats '+l.name,(review?review.fanReaction+' fan reaction: '+reviewDescription(review):'Fans react to '+w.name+' winning by '+method+' at '+e.name+'.'),{key:'result-'+e.id+'-'+w.id+'-'+l.id,localEngagement:localNoise(b),eventPrestige:e.eventDaySnapshot?.eventPrestige});if(!method.includes('Decision'))socialPost('News','Finish at '+e.name,w.name+' defeats '+l.name+' by '+method+'.',{key:'finish-'+e.id+'-'+w.id});const personality=typeof ensureFighterPersonality==='function'?ensureFighterPersonality(w):null;const competitive=Number(w.hiddenPersonalityFactors?.competitiveness??50);if(competitive>60||w.popularity>65)socialPost('Fighters',w.name+' reacts',competitive>70?'I wanted this challenge and delivered. Ready for whoever is next.':'Grateful for the opportunity. On to the next fight.',{key:'fighter-reaction-'+e.id+'-'+w.id});if(l.popularity>65&&Number(l.hiddenPersonalityFactors?.competitiveness??50)>70)socialPost('Fighters',l.name+' responds','I will learn from this result and come back stronger.',{key:'fighter-reaction-'+e.id+'-'+l.id})}}b.result=w.name+' defeats '+l.name+' by '+method+' (round '+fight.finishRound+(method.includes('Decision')?', '+fight.scores[w.id]+'-'+fight.scores[l.id]:'')+')';e.results.push(b.result);const score=review?.score??-1;if(score>(e.bestFightScore??-1)||review&&e.bestFightScore>100){e.bestFightScore=score;e.bestFight=a.name+' vs '+c.name}if(!method.includes('Decision')){e.finishers=e.finishers||[];e.finishers.push(w.name)}for(const f of [a,c]){const contract=state.contracts.find(x=>x.id===f.id);if(contract){e.pursesPaid=(e.pursesPaid||0)+contract.show+Number(b.extraFightGuarantees?.[f.id]||0)+(f===w?contract.win:0);contract.fights=Math.max(0,contract.fights-1)}Career.afterFight(f,f===w?l:w,f===w?winDamage:damage,method,f===l,fight.actionEvents,e,b)}
  const crowd=eventCrowd(e),lastCrowd=crowd?.timeline.at(-1);
  if(lastCrowd?.bout===b&&Math.abs(lastCrowd.change)>=5&&typeof socialPost==='function')socialPost('Fans',lastCrowd.change>0?'Crowd erupts after '+eventBoutName(b):'Crowd energy fades at '+e.name,lastCrowd.change>0?'The audience is responding to the action.':'The audience is waiting for a more exciting matchup.',{key:'crowd-'+e.id+'-'+e.nextFightIndex});
  e.nextFightIndex--;
