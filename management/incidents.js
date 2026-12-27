@@ -11,15 +11,15 @@ function incidentWorldTick(){
  // Daily world-scale incidence is intentionally low and bounded.
  if(incidentRandom('incident-day-'+state.date)>.035||!active.length)return;
  const f=active[Math.floor(incidentRandom('injured-'+state.date)*active.length)];
- if(!f||state.events.some(e=>!e.done&&e.bouts?.some(b=>[b.aid,b.bid].includes(f.id)))||incidentMedical(f)||world.lastIncident[f.id]&&addDays(world.lastIncident[f.id],70)>state.date)return;
+ if(!f||Career.block(f)||backupReserved(f)||state.events.some(e=>!e.done&&e.bouts?.some(b=>[b.aid,b.bid].includes(f.id)))||incidentMedical(f)||world.lastIncident[f.id]&&addDays(world.lastIncident[f.id],70)>state.date)return;
  const severe=incidentRandom('severity-'+state.date)>.90;
- const duration=severe?45+Math.floor(incidentRandom('recovery-'+state.date)*65):4+Math.floor(incidentRandom('recovery-'+state.date)*12);
+
  const type=['hand','shoulder','knee','rib'][Math.floor(incidentRandom('type-'+state.date)*4)];
- const until=addDays(state.date,duration),privateInfo=incidentRandom('privacy-'+state.date)>.27;
+ const until=Career.trainingInjury(f,type,severe,'Gym').until,privateInfo=incidentRandom('privacy-'+state.date)>.27;
  const concealed=!severe&&privateInfo&&incidentRandom('conceal-'+state.date)>.84;
  const sameGym=active.filter(x=>x.id!==f.id&&x.promotion===f.promotion&&x.gym&&f.gym&&(x.gym.name||x.gym)===(f.gym.name||f.gym));
  const involved=sameGym.length&&incidentRandom('partner-'+state.date)>.77?sameGym[Math.floor(incidentRandom('partnerpick-'+state.date)*sameGym.length)]:null;
- f.trainingInjury={type,severity:severe?'Serious':'Minor',since:state.date,until,private:privateInfo,concealed,partnerId:involved?.id||null};
+ f.trainingInjury={managed:true,type,severity:severe?'Serious':'Minor',since:state.date,until,private:privateInfo,concealed,partnerId:involved?.id||null};
  world.lastIncident[f.id]=state.date;
  const incident={id:'training-'+state.date+'-'+f.id,date:state.date,fighterId:f.id,partnerId:involved?.id||null,type:'Training injury',severity:f.trainingInjury.severity,public:!privateInfo};
  world.history.unshift(incident);world.history=world.history.slice(0,150);
@@ -89,7 +89,7 @@ function withdrawalFactors(e,b,f){
  const travel=e.country&&f.nationality&&e.country!==f.nationality?1:0;
  const damage=f.lastDamageDate&&addDays(f.lastDamageDate,90)>state.date?f.lastDamage/180:0;
  const injury=health+strain+damage+(incidentMedical(f)?.6:0)+((f.age||30)-30)/65+
- ((f.injuryProneness??t.injuryProneness??50)-50)/150;
+ ((f.injuryProneness??t.injuryProneness??(100-Career.profile(f).traits.injuryResistance))-50)/150;
  const cut=Math.max(0,(f.currentWeight||0)-(f.weightLimit||f.currentWeight||0));
  return [injury,health,health+damage,habits+(70-fitness)/100+cut/20+(divisionSteps(f).indexOf(b.weightClass)>=0&&divisionSteps(f).indexOf(b.weightClass)<divisionSteps(f).indexOf(f.division)?.6:0),travel*habits,travel?1:.25,1,habits,habits,habits,Math.max(.15,((f.age||30)-24)/7)].map(x=>x===0?0:reviewClamp(x,.25,3));
 }
@@ -178,11 +178,11 @@ function withdrawFighter(e,b,c){
  c.closed=true;c.hidden=false;c.phase='Withdrawn';
  const f=eventDayFighter(c.fighterId),other=eventDayFighter(c.other);
  const duration=withdrawalRules.find(r=>r[0]===c.reason)[4];
- const until=addDays(state.date,duration);
+ const until=c.reason==='Training injury'?Career.trainingInjury(f,null,true,e.name).until:addDays(state.date,duration);
  if(!duration)f.status='Retired';
  else if(until>(f.unavailableUntil||'')){
   f.unavailableUntil=until;f.withdrawalAbsence={until,reason:c.reason};
-  if(c.reason==='Training injury')f.trainingInjury={type:c.reason,severity:'Serious',since:state.date,until,private:true};
+  if(c.reason==='Training injury')f.trainingInjury={managed:true,type:c.reason,severity:'Serious',since:state.date,until,private:true};
  }
  const w={fighterId:f.id,reason:c.reason,until,date:state.date,afterWeigh:!!e.weighInHeld,resolved:false};
  (e.injuryWithdrawals??=[]).push(w);

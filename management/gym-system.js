@@ -142,7 +142,8 @@ function gymDailyTick(){
   if(!location||gymIsClosed(location)){f.gymCurrentId=null;f.gymCurrentLocation='Training unavailable';continue}
   f.gymCurrentId=location.id;f.gymCurrentLocation=location.city||'Location unknown';
   const day=new Date(state.date+'T12:00Z').getUTCDay(),booked=gymBookingDays(f);
-  if(day===0||booked<=1||f.trainingInjury?.until>state.date||f.careerBreak||f.moraleRecoveryBreak||(f.unavailableUntil&&f.unavailableUntil>state.date)){
+  const medical=Career.training(f,state.date);
+  if(!medical||day===0||booked<=1||f.trainingInjury?.until>state.date&&!f.trainingInjury.managed||f.careerBreak||f.moraleRecoveryBreak||(f.unavailableUntil>state.date&&f.unavailableUntil!==f.trainingInjury?.until)){
    f.gymTrainingFatigue=Math.max(0,f.gymTrainingFatigue-2-location.ratings.recovery*.4);f.gymCurrentId=null;continue;
   }
   const focus=gymFocus(f),keys=focus.slice(0,8).map(x=>x.k);
@@ -153,9 +154,10 @@ function gymDailyTick(){
    const x=candidate[day===4&&local.length>1?1:0]||candidate[0];if(x){g=x.g;km=x.km;key=x.best.k}
   }
   if(g.ratings[key]<=0){key=keys.find(k=>g.ratings[k]>0);if(!key)continue}
-  const quality=g.ratings[key]*gymTravelFactor(km);
+  if(medical===1)key='tactical';
+  const quality=g.ratings[key]*gymTravelFactor(km)*(medical===1?.65:1);
   f.gymLastAttendedId=g.id;f.gymCurrentId=g.id;f.gymCurrentLocation=g.city||'Location unknown';
-  f.gymSessions.push({date:state.date,gymId:g.id,discipline:key,quality,km});
+  f.gymSessions.push({date:state.date,gymId:g.id,discipline:key,quality,km,nonContact:medical===1});
   f.gymSessions=f.gymSessions.slice(-14);
   f.gymTrainingFatigue=gymClamp(f.gymTrainingFatigue+(km>100?4:km>50?2:0)-(g.ratings.recovery+g.ratings.sportsScience+g.ratings.nutrition)*.15,0,30);
  }
